@@ -44,6 +44,7 @@
   <button class="tecla" id="remoto-abrir" title="Celular, VirtualDJ y OSC"><span class="led" id="remoto-led"></span>Remoto</button>
   <button class="tecla" id="deshacer" title="Deshacer el último cambio guardado (Ctrl+Z)">↶ Deshacer</button>
   <button class="tecla" id="versiones-abrir" title="Volver a una versión anterior del show">Versiones</button>
+  <button class="tecla" id="montajes-abrir" title="Montajes por salón: las luces, el 3D y los grupos de cada lugar"><span class="led" id="montajes-led"></span>Montajes</button>
 
   <div class="aviso" id="aviso" role="status"></div>
   <button class="tecla redonda" id="atajos-abrir" title="Atajos de teclado (?)" aria-label="Atajos de teclado">?</button>
@@ -99,6 +100,8 @@
       <div>
         <div class="rotulo">Show</div>
         <h1 id="show-nombre">—</h1>
+        <div class="montaje-en-uso"><span class="rotulo">Montaje</span> <b id="patch-montaje">sin guardar</b>
+          <button class="tecla chica montajes-boton" type="button" data-abrir-montajes>Montajes…</button></div>
       </div>
       <div class="patch-totales" id="patch-totales"></div>
     </div>
@@ -346,6 +349,14 @@
   <div class="versiones-lista" id="versiones-lista"></div>
 </dialog>
 
+<dialog class="mapeo montajes-dialogo" id="montajes-dialogo" aria-labelledby="montajes-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo" id="montajes-rotulo">Salones</div><h2 id="montajes-titulo">Montajes</h2></div>
+    <button class="tecla" id="montajes-cerrar">Cerrar</button>
+  </header>
+  <div class="montajes-cuerpo" id="montajes-cuerpo"></div>
+</dialog>
+
 <dialog class="mapeo midi-dialogo" id="midi-dialogo" aria-labelledby="midi-titulo">
   <header class="mapeo-cabecera">
     <div><div class="rotulo">Controlador</div><h2 id="midi-titulo">MIDI</h2></div>
@@ -390,6 +401,7 @@
 <script src="/web/ejecutores.js"></script>
 <script src="/web/midi.js"></script>
 <script src="/web/extras.js"></script>
+<script src="/web/montajes.js"></script>
 <script src="/web/conexion.js"></script>
 <script src="/web/ritmo.js"></script>
 <script src="/web/cues.js"></script>

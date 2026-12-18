@@ -37,6 +37,9 @@ from .protocolo import CANALES, UNIVERSOS
 from . import puertos
 from .catalogo import buscar_catalogo, traer_del_catalogo
 from .grupos import guardar_grupo, ordenar, posiciones_x, validar_grupo
+from . import montajes
+from .escenario import ejemplo as escenario_ejemplo
+from copy import deepcopy
 from .salidas import Salida, normalizar_config
 
 RUTA_WEB = Path(__file__).resolve().parent.parent / "web"
@@ -269,6 +272,7 @@ class Consola:
                 "escenografias": {"base": list(escenografias_base()),
                                   "guardadas": list(self.show.get("escenografias", {}))},
                 "atributos": sorted(ATRIBUTOS), "tipos": sorted(TIPOS),
+                "montajes": montajes.lista(self.show, self.patch.a_dict()),
                 "ritmo": servidor_ritmo.estado(self)}
 
     def guardar_mapeo(self, numero: int, clave: str, perfil: dict, modo: str) -> None:
@@ -428,6 +432,93 @@ class Consola:
         if len(lista) < 2:
             raise ValueError("no hay nada para deshacer")
         self.restaurar(lista[1]["archivo"])
+
+    # ------------------------------------------------------ montajes por salón
+
+    def _show_al_dia(self) -> dict:
+        """Copia del show con lo que vive en memoria (escenas propias, ejecutores, Move in Black)."""
+        return {**deepcopy(self.show), "mis_escenas": deepcopy(self.reproductor.propias_a_dict()),
+                "ejecutores": self.ejecutores.a_lista(), "move_in_black": self.mib.a_dict()}
+
+    def montaje_capturar(self) -> dict:
+        return montajes.capturar(self._show_al_dia(), self.patch.a_dict())
+
+    def montaje_guardar(self, nombre: str) -> str:
+        nombre = montajes.guardar(self.show, nombre, self.montaje_capturar())
+        self.show["montaje_actual"] = nombre
+        self.guardar_show()
+        return nombre
+
+    def _patch_de(self, montaje: dict) -> Patch:
+        try:
+            return Patch.desde_dict(self.patch.perfiles, montaje.get("patch", []))
+        except (PatchInvalido, KeyError, TypeError) as exc:
+            raise montajes.MontajeInvalido(f"el patch del montaje no se puede usar: "
+                                           f"{exc.args[0] if exc.args else exc}") from None
+
+    def montaje_propuesta(self, nombre: str) -> dict:
+        """Correspondencia propuesta entre las luces de ahora y las del montaje a cargar."""
+        m = montajes.obtener(self.show, nombre)
+        nuevas_res = self._patch_de(m).resumen()
+        viejas = montajes.fichas(self._resumen, self.show.get("escenario"), self.show.get("grupos", []))
+        nuevas = montajes.fichas(nuevas_res, validar_escenario(m.get("escenario") or escenario_ejemplo()),
+                                 m.get("grupos", []))
+        usos = montajes.usos(self._show_al_dia(), self._resumen)
+        for v in viejas:
+            v["usos"] = usos.get(v["numero"], 0)
+        return {"tipo": "montaje_propuesta", "nombre": nombre, "viejas": viejas, "nuevas": nuevas,
+                "propuesta": montajes.proponer(viejas, nuevas)}
+
+    def montaje_cargar(self, nombre: str, correspondencia: Optional[dict] = None, adaptar: bool = True) -> list:
+        """Carga el montaje (luces y 3D) y adapta el show a las luces nuevas. Antes guarda un
+        respaldo del montaje actual. Devuelve avisos para mostrar."""
+        m = deepcopy(montajes.obtener(self.show, nombre))
+        nuevo_patch = self._patch_de(m)
+        escenario = validar_escenario(m.get("escenario") or escenario_ejemplo())
+        nuevas_res = nuevo_patch.resumen()
+        if correspondencia is None:
+            correspondencia = {p["viejo"]: p["nuevo"] for p in self.montaje_propuesta(nombre)["propuesta"]}
+        show = self._show_al_dia()
+        montajes.guardar_respaldo(self.show, montajes.capturar(show, self.patch.a_dict()))
+        avisos = []
+        if adaptar:
+            avisos = montajes.traducir_show(show, self._resumen, nuevas_res, correspondencia)
+            corr = {int(k): (int(v) if v not in (None, "", 0) else None) for k, v in correspondencia.items()}
+            excluir = {corr.get(int(n)) for n in show["move_in_black"].get("excluir", [])} - {None}
+        else:
+            excluir = set(show["move_in_black"].get("excluir", []))
+        excluir |= set(m.get("move_in_black_excluir", []))
+        numeros = {e.numero for e in nuevo_patch.equipos}
+        # todo lo artístico del show queda; cambian luces, 3D y grupos
+        self.show.update({k: show[k] for k in ("mis_escenas", "ejecutores") if k in show})
+        if "paletas" in show:
+            self.show["paletas"] = show["paletas"]
+        else:
+            self.show.pop("paletas", None)
+        self.show["escenario"] = escenario
+        self.show["grupos"] = [g for g in ({**g, "luces": [n for n in g.get("luces", []) if n in numeros]}
+                                           for g in m.get("grupos", [])) if g["luces"]]
+        self.show["montaje_actual"] = nombre
+        self.patch = nuevo_patch
+        r = self.reproductor
+        sonando = r.activa.nombre if r.activa is not None and r.activa.nombre in r.propias else None
+        cola, bucle = list(r.cola), r.bucle
+        r.poner_propias(self.show.get("mis_escenas", []))
+        if sonando in r.propias:                 # la escena propia que suena sigue, ya adaptada
+            with r._candado:
+                r.activa = r.propias[sonando]
+        try:
+            r.poner_cola(cola, bucle)
+        except ValueError:
+            r.poner_cola([], bucle)
+        self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
+        self.ejecutores.cargar(self.show.get("ejecutores", []))
+        self.mib.configurar(excluir=sorted(n for n in excluir if n in numeros))
+        self.show["move_in_black"] = self.mib.a_dict()
+        self.programador.clear()
+        self._actualizar_patch()
+        self.guardar_show()
+        return avisos
 
     # ------------------------------------------------------------- paletas
 
@@ -905,6 +996,43 @@ class Consola:
                     return
             self.show["grupos"] = grupos
             self.guardar_show()
+        elif tipo in ("montaje_guardar", "montaje_proponer", "montaje_cargar", "montaje_renombrar",
+                      "montaje_duplicar", "montaje_borrar"):
+            avisos = []
+            try:
+                nombre = str(mensaje.get("nombre", ""))
+                if tipo == "montaje_proponer":
+                    await origen.send_str(json.dumps(self.montaje_propuesta(nombre)))
+                    return
+                if tipo == "montaje_guardar":
+                    nombre = self.montaje_guardar(nombre)
+                    texto = f"Montaje «{nombre}» guardado"
+                elif tipo == "montaje_cargar":
+                    avisos = self.montaje_cargar(nombre, mensaje.get("correspondencia"),
+                                                 bool(mensaje.get("adaptar", True)))
+                    texto = f"Montaje «{nombre}» cargado (el anterior quedó como respaldo)"
+                elif tipo == "montaje_renombrar":
+                    texto = f"Montaje renombrado a «{montajes.renombrar(self.show, nombre, mensaje.get('nuevo'))}»"
+                elif tipo == "montaje_duplicar":
+                    texto = f"Copia guardada como «{montajes.duplicar(self.show, nombre, mensaje.get('nuevo'))}»"
+                else:
+                    montajes.borrar(self.show, nombre)
+                    texto = f"Montaje «{nombre}» borrado"
+                if tipo in ("montaje_renombrar", "montaje_duplicar", "montaje_borrar"):
+                    self.guardar_show()
+            except (montajes.MontajeInvalido, PatchInvalido, EscenarioInvalido, ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error",
+                                                  "texto": f"Montajes: {exc.args[0] if exc.args else exc}"}))
+                return
+            await origen.send_str(json.dumps({"tipo": "aviso", "texto": texto}))
+            if avisos:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": " · ".join(avisos)}))
+            if tipo == "montaje_cargar":
+                await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+                await self.difundir({"tipo": "ejecutores", "ejecutores": self.ejecutores.estado()})
+                await self.difundir({"tipo": "paletas", "paletas": self.show.get("paletas", [])})
+                await self.difundir({"tipo": "programador", "programador": self.programador})
+                await self.difundir(servidor_ritmo.estado(self))
         elif tipo == "conexion_listar":
             info = await asyncio.get_running_loop().run_in_executor(None, self.info_conexion)
             await origen.send_str(json.dumps(info))
