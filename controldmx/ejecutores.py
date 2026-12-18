@@ -22,6 +22,7 @@ from typing import Callable, Optional
 from .escenas import _a_dmx_grados, _hsl, _rango, _rgb, azar
 from .grupos import ordenar, partir
 from .protocolo import CANALES_TOTALES
+from .pixeles import REPARTOS_PIXEL, elementos
 
 CANTIDAD = 8
 TIPOS = ("vacio", "accion", "look", "escena", "efecto")
@@ -146,7 +147,10 @@ def _limpiar_datos(tipo: str, datos: dict) -> dict:
             if eje not in EJES_ESPEJO:
                 raise ValueError(f"eje de espejo desconocido «{eje}»")
             por_luz[str(int(n))] = eje
-        return {"capas": capas,
+        pixeles = datos.get("pixeles", "entera")
+        if pixeles not in REPARTOS_PIXEL:
+            raise ValueError(f"reparto por píxel desconocido «{pixeles}»")
+        return {"capas": capas, "pixeles": pixeles,
                 "ciclo": max(0.25, min(32.0, float(datos.get("ciclo", 2)))),
                 "tamano": max(0.0, min(1.0, float(datos.get("tamano", 1)))),
                 "reparto": max(0.0, min(1.0, float(datos.get("reparto", 1)))),
@@ -327,12 +331,14 @@ class Ejecutores:
     def _efecto(self, datos: dict, equipos: list, golpe: float, universo: bytearray) -> dict:
         elegidos = [x for x in equipos if not datos.get("luces") or x["numero"] in datos["luces"]]
         objetivo = {}
-        total = len(elegidos)
         ciclo, tamano, reparto = datos.get("ciclo", 2), datos.get("tamano", 1.0), datos.get("reparto", 1.0)
         colores = [_rgb(c) for c in datos.get("colores", [])]
         orden = [x["numero"] for x in elegidos]                # ya vienen de izquierda a derecha
+        # barras por píxel: cada píxel (o columna de una matrix) puede ser un paso del efecto
+        partes = elementos(elegidos, datos.get("pixeles", "entera"), self._montajes() or {})
+        claves = [p["clave"] for p in partes]
         sincronia = datos.get("sincronia", "ola")
-        en_contra = set(partir(orden, "derecha" if sincronia == "mitades" else "pares")) \
+        en_contra = set(partir(claves, "derecha" if sincronia == "mitades" else "pares")) \
             if sincronia in ("mitades", "pares") else set()
         espejo = datos.get("espejo", "ninguno")
         if espejo == "por_luz":
@@ -341,19 +347,22 @@ class Ejecutores:
             invertidas = {n: "pan" for n in partir(orden, espejo)}
         else:
             invertidas = {}
-        for k, x in enumerate(elegidos):
+        for parte in partes:
+            x, k, total, celdas = parte["equipo"], parte["k"], parte["total"], parte["celdas"]
             eje_espejo = invertidas.get(x["numero"], "")
             for capa in datos.get("capas", []):
                 atr = capa["atributo"]
                 if sincronia == "igual":
                     fase_luz = 0.0
                 elif sincronia in ("mitades", "pares"):
-                    fase_luz = 0.5 if x["numero"] in en_contra else 0.0
+                    fase_luz = 0.5 if parte["clave"] in en_contra else 0.0
                 else:
                     fase_luz = (k / total * reparto) if total > 1 else 0.0
                 vueltas = golpe / ciclo + capa.get("desfase", 0) + fase_luz
                 w = forma(capa["forma"], vueltas, semilla=vueltas * 2 + k * 13)
                 for i, c in enumerate(x["canales"]):
+                    if celdas is not None and c.get("celda", "") not in celdas:
+                        continue                           # otro píxel de la misma barra
                     dmx = _inicio(x) + i
                     a = c["atributo"]
                     if atr == "intensidad" and a == "intensidad":
@@ -374,11 +383,18 @@ class Ejecutores:
                         signo = -1 if eje_espejo in (atr, "ambos") else 1
                         objetivo[dmx] = max(0, min(255, round(base + signo * (w - 0.5) * 2 * tamano * 90)))
                 # sin dimmer: la intensidad del efecto escala los colores
-                if atr == "intensidad" and not any(c["atributo"] == "intensidad" for c in x["canales"]):
-                    for i, c in enumerate(x["canales"]):
-                        if c["atributo"] in ("color.rojo", "color.verde", "color.azul", "color.blanco"):
-                            dmx = _inicio(x) + i
-                            objetivo[dmx] = round(universo[dmx - 1] * (1 - tamano + tamano * w))
+                propios = [(i, c) for i, c in enumerate(x["canales"])
+                           if celdas is None or c.get("celda", "") in celdas]
+                if atr == "intensidad" and not any(c["atributo"] == "intensidad" for _, c in propios):
+                    color = [(_inicio(x) + i) for i, c in propios
+                             if c["atributo"] in ("color.rojo", "color.verde", "color.azul", "color.blanco")]
+                    # un píxel apagado no se vería correr: la persecución lo prende en blanco
+                    # (si otra capa del efecto ya puso color, se escala ese color)
+                    actual = {d: objetivo.get(d, universo[d - 1]) for d in color}
+                    base = 255 if celdas is not None and not any(actual.values()) else None
+                    for dmx in color:
+                        valor = actual[dmx] if base is None else base
+                        objetivo[dmx] = round(valor * (1 - tamano + tamano * w))
         return objetivo
 
 
@@ -386,4 +402,5 @@ def info() -> dict:
     """Listas para las pantallas."""
     return {"acciones": ACCIONES, "formas": list(FORMAS), "atributos": list(ATRIBUTOS_EFECTO),
             "presets": EFECTOS_PRESET, "cantidad": CANTIDAD,
-            "sincronias": SINCRONIAS, "espejos": ESPEJOS, "ejes_espejo": list(EJES_ESPEJO)}
+            "sincronias": SINCRONIAS, "espejos": ESPEJOS, "ejes_espejo": list(EJES_ESPEJO),
+            "repartos_pixel": REPARTOS_PIXEL}

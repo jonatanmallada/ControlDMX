@@ -17,6 +17,36 @@ una consola profesional.
   la barra espaciadora.
 - **Controlador MIDI** (APC mini, nanoKONTROL2 o «aprender»), **Monitor** DMX, **deshacer**.
 
+## Barras LED y matrix por píxel
+
+En la Biblioteca hay perfiles genéricos de **barra LED de 8 y de 12 píxeles RGB** y de
+**matrix 3×3 RGB** (un canal rojo, verde y azul por píxel, celdas «Píxel 1», «Píxel 2»…; la
+disposición va en `fisico.pixeles`, p. ej. `{"columnas": 3, "filas": 3}`). En el 3D cada
+píxel se ve con su color y su haz.
+
+- **Efectos** (ejecutores): «Barras LED y matrix» elige cómo se recorren: **todas en una
+  línea** (los píxeles de todas las barras, de izquierda a derecha, son una sola tira larga),
+  **cada barra su línea** o **cada barra entera** (la barra es una luz más, como antes).
+  Persecución, ola, arcoíris y dos colores corren por los píxeles; en la matrix, por columnas.
+  Las barras colgadas o de espaldas se recorren al revés para que el efecto siga yendo de
+  izquierda a derecha.
+- **Escenas automáticas**: las barras toman el color de la escena con un degradé hacia el
+  siguiente color de la paleta y un brillo que corre por los píxeles (ola suave en las
+  tranquilas, cometa en las rápidas, rebote al tempo en las bailables).
+
+## Un solo punto (cabezas móviles)
+
+En el **Escenario 3D**, el botón **Un solo punto**: tocá el piso o la tarima (en cualquier
+cámara, también **Planta**) y todas las cabezas elegidas en el programador apuntan ahí (sin
+ninguna elegida, todas). Arrastrar sigue moviendo la cámara; **Esc** sale. La cuenta
+(`controldmx/apuntar.py`, mensaje `prog_apuntar {numeros, x, y, z}`) usa dónde está cada luz
+en el 3D: estructura, lugar en la barra, altura (también si el trípode está sobre la tarima),
+apoyada o colgada, giro del montaje, `invertir_pan/tilt` y los recorridos `pan_grados` /
+`tilt_grados` del perfil. Límites: la «inclinación» del montaje no se usa en cabezas (el 3D
+tampoco la aplica); la Double-Face parada usa la cara wash para llegar al piso; en la doble
+cabeza con ejes inclinados sólo un cubo puede pegar exacto en el punto (el otro queda cerca y
+la consola avisa cuánto).
+
 ## ¿Con qué interfaces DMX funciona?
 
 La consola manda **un universo DMX (512 canales)**. La salida y el puerto se eligen en la

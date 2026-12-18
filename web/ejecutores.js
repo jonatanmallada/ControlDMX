@@ -146,6 +146,9 @@ function pintarEditor() {
         <label class="campo">Tamaño <input type="range" id="ej-tamano" min="0" max="1" step="0.05" value="${d.tamano}"></label>
         <label class="campo">Cómo se mueven entre sí<select id="ej-sincronia">${Object.entries(info.sincronias || {}).map(([v, t]) =>
           `<option value="${v}" ${(d.sincronia || "ola") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+        ${luces.some((e) => e.tipo === "barra") ? `
+        <label class="campo">Barras LED y matrix<select id="ej-pixeles">${Object.entries(info.repartos_pixel || {}).map(([v, t]) =>
+          `<option value="${v}" ${(d.pixeles || "entera") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>` : ""}
         ${(d.sincronia || "ola") === "ola" ? `
         <label class="campo">Separación de la ola <input type="range" id="ej-reparto" min="0" max="1" step="0.05" value="${d.reparto}"></label>` : ""}
         ${d.capas.some((c) => c.atributo === "pan" || c.atributo === "tilt") ? `
@@ -170,7 +173,9 @@ function pintarEditor() {
         </select></label>`).join("")}</div>` : ""}
       <p class="ayuda">El efecto sigue el BPM (TAP o automático). Las mitades y las alternadas se cuentan de izquierda a
         derecha según dónde está cada luz en el escenario; con un número impar, la del medio no es de ninguna mitad.
-        El espejo hace el mismo movimiento hacia el otro lado (pan reflejado), sin tocar cómo está montada la luz.</p>`;
+        El espejo hace el mismo movimiento hacia el otro lado (pan reflejado), sin tocar cómo está montada la luz.
+        En las barras LED y matrix el efecto puede recorrer los píxeles: todas en una sola tira, cada barra por su
+        lado o cada barra entera como una luz más.</p>`;
   }
   cuerpo += `<footer class="mapeo-pie">
       <button class="tecla" id="ej-vaciar">Vaciar ejecutor</button>
@@ -191,7 +196,8 @@ function conectarEditor() {
   if ($("ej-capturar-prog")) $("ej-capturar-prog").onclick = () => capturar("programador");
   if ($("ej-capturar-salida")) $("ej-capturar-salida").onclick = () => capturar("salida");
   document.querySelectorAll("[data-preset]").forEach((x) => x.onclick = () => {
-    b.datos = { ...structuredClone(info.presets[x.dataset.preset]), preset: x.dataset.preset, luces: d.luces || [] };
+    b.datos = { ...structuredClone(info.presets[x.dataset.preset]), preset: x.dataset.preset, luces: d.luces || [],
+                pixeles: d.pixeles || "entera" };
     if (!b.nombre) b.nombre = "";
     pintarEditor();
   });
@@ -207,6 +213,7 @@ function conectarEditor() {
   if ($("ej-ciclo")) $("ej-ciclo").onchange = () => { d.ciclo = Number($("ej-ciclo").value); };
   if ($("ej-tamano")) $("ej-tamano").oninput = () => { d.tamano = Number($("ej-tamano").value); };
   if ($("ej-reparto")) $("ej-reparto").oninput = () => { d.reparto = Number($("ej-reparto").value); };
+  if ($("ej-pixeles")) $("ej-pixeles").onchange = () => { d.pixeles = $("ej-pixeles").value; };
   if ($("ej-sincronia")) $("ej-sincronia").onchange = () => { d.sincronia = $("ej-sincronia").value; pintarEditor(); };
   if ($("ej-espejo")) $("ej-espejo").onchange = () => { d.espejo = $("ej-espejo").value; pintarEditor(); };
   document.querySelectorAll("[data-espejo-luz]").forEach((s) => s.onchange = () => {

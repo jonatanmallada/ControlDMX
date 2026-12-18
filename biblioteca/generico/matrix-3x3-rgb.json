@@ -1,0 +1,194 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Matrix 3×3 RGB",
+  "codigo": "",
+  "tipo": "barra",
+  "fuente": "Perfil genérico de ControlDMX (píxeles RGB, 3 canales por píxel)",
+  "fisico": {
+    "forma": "matrix",
+    "pixeles": {
+      "columnas": 3,
+      "filas": 3
+    },
+    "largo_m": 0.32,
+    "alto_m": 0.32,
+    "apertura_grados": 30,
+    "estimado": [
+      "largo_m",
+      "alto_m",
+      "apertura_grados"
+    ]
+  },
+  "notas": [
+    "Píxeles por filas: 1–3 arriba (de izquierda a derecha vista desde el público), 4–6 al medio, 7–9 abajo."
+  ],
+  "modos": [
+    {
+      "nombre": "27 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 1",
+          "celda": "Píxel 1"
+        },
+        {
+          "n": 2,
+          "atributo": "color.verde",
+          "nombre": "Verde 1",
+          "celda": "Píxel 1"
+        },
+        {
+          "n": 3,
+          "atributo": "color.azul",
+          "nombre": "Azul 1",
+          "celda": "Píxel 1"
+        },
+        {
+          "n": 4,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 2",
+          "celda": "Píxel 2"
+        },
+        {
+          "n": 5,
+          "atributo": "color.verde",
+          "nombre": "Verde 2",
+          "celda": "Píxel 2"
+        },
+        {
+          "n": 6,
+          "atributo": "color.azul",
+          "nombre": "Azul 2",
+          "celda": "Píxel 2"
+        },
+        {
+          "n": 7,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 3",
+          "celda": "Píxel 3"
+        },
+        {
+          "n": 8,
+          "atributo": "color.verde",
+          "nombre": "Verde 3",
+          "celda": "Píxel 3"
+        },
+        {
+          "n": 9,
+          "atributo": "color.azul",
+          "nombre": "Azul 3",
+          "celda": "Píxel 3"
+        },
+        {
+          "n": 10,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 4",
+          "celda": "Píxel 4"
+        },
+        {
+          "n": 11,
+          "atributo": "color.verde",
+          "nombre": "Verde 4",
+          "celda": "Píxel 4"
+        },
+        {
+          "n": 12,
+          "atributo": "color.azul",
+          "nombre": "Azul 4",
+          "celda": "Píxel 4"
+        },
+        {
+          "n": 13,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 5",
+          "celda": "Píxel 5"
+        },
+        {
+          "n": 14,
+          "atributo": "color.verde",
+          "nombre": "Verde 5",
+          "celda": "Píxel 5"
+        },
+        {
+          "n": 15,
+          "atributo": "color.azul",
+          "nombre": "Azul 5",
+          "celda": "Píxel 5"
+        },
+        {
+          "n": 16,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 6",
+          "celda": "Píxel 6"
+        },
+        {
+          "n": 17,
+          "atributo": "color.verde",
+          "nombre": "Verde 6",
+          "celda": "Píxel 6"
+        },
+        {
+          "n": 18,
+          "atributo": "color.azul",
+          "nombre": "Azul 6",
+          "celda": "Píxel 6"
+        },
+        {
+          "n": 19,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 7",
+          "celda": "Píxel 7"
+        },
+        {
+          "n": 20,
+          "atributo": "color.verde",
+          "nombre": "Verde 7",
+          "celda": "Píxel 7"
+        },
+        {
+          "n": 21,
+          "atributo": "color.azul",
+          "nombre": "Azul 7",
+          "celda": "Píxel 7"
+        },
+        {
+          "n": 22,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 8",
+          "celda": "Píxel 8"
+        },
+        {
+          "n": 23,
+          "atributo": "color.verde",
+          "nombre": "Verde 8",
+          "celda": "Píxel 8"
+        },
+        {
+          "n": 24,
+          "atributo": "color.azul",
+          "nombre": "Azul 8",
+          "celda": "Píxel 8"
+        },
+        {
+          "n": 25,
+          "atributo": "color.rojo",
+          "nombre": "Rojo 9",
+          "celda": "Píxel 9"
+        },
+        {
+          "n": 26,
+          "atributo": "color.verde",
+          "nombre": "Verde 9",
+          "celda": "Píxel 9"
+        },
+        {
+          "n": 27,
+          "atributo": "color.azul",
+          "nombre": "Azul 9",
+          "celda": "Píxel 9"
+        }
+      ]
+    }
+  ]
+}

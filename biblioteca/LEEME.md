@@ -42,3 +42,5 @@ La consola trabaja por atributo, no por canal. Los nombres son:
 | Onica | Proton 18 LED RGB (OA-IL520) | 7 canales | Manual impreso |
 | Genérico | Láser K800 rojo/verde | 10 canales | Manual impreso, págs. 5–6 |
 | Genérico | Doble cabeza con láser y tira dorada | 15 y 22 canales | Manual impreso, sección 4 |
+| Genérico | Barra LED 8 / 12 píxeles RGB | 24 / 36 canales | Perfil genérico (celdas «Píxel N»; `fisico.pixeles`) |
+| Genérico | Matrix 3×3 RGB | 27 canales | Perfil genérico (`fisico.pixeles` = 3 columnas × 3 filas) |
