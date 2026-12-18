@@ -40,7 +40,8 @@ Modelos de cabeza (los mismos del 3D):
 
 La «inclinación» del montaje se aplica también a las cabezas (cuerpo inclinado hacia
 adelante, como en el 3D desde 2026-12-18); ``tilt_base`` sólo dice adónde miran en reposo
-(escenas automáticas) y no cambia esta cuenta. La salida es DMX de 8 bits (pasos de ~1,4°
+(escenas automáticas, que lo corrigen por la inclinación con ``compensar_inclinacion``) y
+no cambia esta cuenta. La salida es DMX de 8 bits (pasos de ~1,4°
 en 360°); si el perfil tiene canales finos también se llenan. El error que se informa ya
 incluye ese redondeo.
 """
@@ -215,6 +216,39 @@ def pose_cabeza(escenario: dict, numero) -> tuple:
     posicion, rot = p
     incl = float(escenario["montajes"][str(numero)].get("inclinacion", 0) or 0)
     return posicion, _mm(rot, _rx(math.radians(incl)))
+
+
+# ------------------------------------------------- inclinación del montaje
+
+def compensar_inclinacion(pan: float, tilt: float, inclinacion: float) -> tuple:
+    """(pan, tilt) en grados a mandar a una cabeza con el cuerpo inclinado «inclinacion»
+    (positivo = hacia adelante y abajo, como pose_cabeza) para que el haz quede donde
+    quedaría con (pan, tilt) en la misma cabeza derecha.
+
+    Es lo que usan las escenas automáticas con ``tilt_base`` (0 techo, 90 horizontal hacia
+    el público): el haz de referencia es Ry(pan)·(0, cos tilt, sen tilt), el de la cara 1
+    de la Double-Face y el de la cara que mira a tilt − 90° en la doble cabeza (mismo
+    modelo que direccion_haz). Es exacta para la Double-Face y para la doble cabeza con
+    ejes derechos; con los ejes del cubo inclinados (``angulo_ejes_grados``) el plano de
+    cada cubo gira con el cuerpo y queda un error que ningún pan/tilt corrige (con 25° de
+    inclinación y ejes a 30°, ~12° en vez de los ~25° sin compensar).
+
+    De las dos soluciones (tilt y −tilt con el pan dado vuelta) se elige la más cercana a
+    lo pedido, así el movimiento de la escena no salta de lado."""
+    if not inclinacion:
+        return float(pan), float(tilt)
+    p, t = math.radians(pan), math.radians(tilt)
+    d = (math.sin(p) * math.sin(t), math.cos(t), math.cos(p) * math.sin(t))
+    lx, ly, lz = _mv(_rx(-math.radians(inclinacion)), d)       # visto desde el cuerpo inclinado
+    tau = math.degrees(math.acos(max(-1.0, min(1.0, ly))))
+    phi = math.degrees(math.atan2(lx, lz)) if math.hypot(lx, lz) > 1e-9 else float(pan)
+    mejor = None
+    for t_, p_ in ((tau, phi), (-tau, phi + 180.0)):
+        p_ += 360.0 * round((pan - p_) / 360.0)                  # la vuelta más cercana a lo pedido
+        nota = abs(p_ - pan) + abs(t_ - tilt)
+        if mejor is None or nota < mejor[0]:
+            mejor = (nota, p_, t_)
+    return mejor[1], mejor[2]
 
 
 # ---------------------------------------------------------------- recorridos

@@ -6,7 +6,8 @@ siempre lo mismo; quiero escenas fuera de serie»).
 Cada escena es una secuencia de **momentos** que se pasan solos cada tantos compases
 (intro, subida, golpe, respiro…). Cada momento combina:
 
-- color:      suave · unísono · golpe · alternado · espejo · ola · arcoíris · fuego · blanco
+- color:      suave · dúo · ola · golpe · alternado · espejo · acento · unísono · arcoíris
+              · fuego · blanco
 - luz:        fija · respira · velas · ola · persecución · ping-pong · golpe · contratiempo
               · latido · dembow · subida · relámpago · apagón · alterna
 - movimiento: quieto · ola · círculo · abanico · cruce · ballyhoo · tempo · techo-piso
@@ -15,35 +16,88 @@ Cada escena es una secuencia de **momentos** que se pasan solos cada tantos comp
 - láser:      apagado · figura · animada · barrido · zoom · dibujo · estrobo · túnel · puntos
 - cubos (doble cabeza): siguen el movimiento · giro lento · giro rápido (motor propio)
 
+**Paletas** (segundo rediseño, 2026-12-18): cada escena tiene la suya, armada como la
+armaría un iluminador para su estilo: tranquilas con blancos cálidos en Kelvin, ámbar y
+pasteles; románticas en rojos, rosas y 1800–2200 K; bailables con colores saturados en
+pares complementarios; electrónicas con blanco frío y luz negra; latinas con ámbar,
+fucsia, verde y celeste; rock con rojo contra azul y blanco. Un color de paleta puede ser
+``#rrggbb``, ``k3200`` (blanco de esa temperatura) o ``uv`` (luz negra). Todo pasa por la
+mezcla central (luz.py): en una luz RGBW/RGBA/UV los blancos, naranjas y la luz negra
+salen por su LED; en un PAR RGB solo se arman con R, G y B (la luz negra, violeta).
+
+Los modos de color reparten la paleta entre las luces (pares, degradés, mitades) para que
+nunca queden todas del mismo color salvo a propósito: «unísono» (subidas que se juntan
+antes del golpe), «blanco» (relámpagos, techno) y el blanco de «acento» en el 1.
+
+**Transiciones**: en las tranquilas los colores se funden despacio y al pasar de un
+momento al otro se funde todo (color, nivel y posición) durante un compás; en las rápidas
+el color cambia en el golpe con un fundido corto (¼ de tiempo) y el paso de momento se
+suaviza un tiempo; en las bailables el color corta seco en el golpe y los momentos
+cambian en el 1.
+
 Todo se calcula por función (intensidad, color, pan, tilt, estrobo…) y se traduce
 a canales con el patch, así sirve para cualquier luz de la biblioteca. El orden
 izquierda → derecha sale de la posición de cada luz en la barra (escenario).
+Las cabezas móviles apuntan a ``tilt_base`` del montaje corregido por su «inclinación»
+(apuntar.compensar_inclinacion), igual que las dibuja el 3D.
 Los faders arriba de 0 siguen mandando sobre la escena.
 """
 
 import math
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Callable, Optional
 
-from .luz import dmx_para_hz, hz_de_intensidad, tramo_sin_efecto, valores_luz
+from .apuntar import compensar_inclinacion
+from .luz import dmx_para_hz, hz_de_intensidad, kelvin_a_rgb, tramo_sin_efecto, valores_escena
 from .pixeles import es_por_pixel, pintar_escena
 from .protocolo import CANALES, CANALES_TOTALES
 
 # ------------------------------------------------------------------ paletas
 
+# Cómo se ve la luz negra en una luz sin LED UV (violeta profundo); con LED UV sale entera
+# por el UV (luz.valores_escena).
+UV_VISTO = (0.32, 0.0, 0.85)
+
+# Paleta por escena. En las que reparten colores de a pares («golpe», «espejo», «acento»)
+# el color i va con el i + n/2: el orden está pensado para que esos pares contrasten
+# (complementarios o blanco contra color).
 PALETAS = {
-    "Océano": ["#0040ff", "#00b4ff", "#00ffd0", "#0070ff"],
-    "Atardecer": ["#ff3000", "#ff8000", "#ffb000", "#ff0050"],
-    "Bosque": ["#00ff30", "#00ffa0", "#60ff00", "#00c080"],
-    "Lavanda": ["#8000ff", "#ff00c0", "#c000ff", "#4000ff"],
-    "Fuego y hielo": ["#ff2000", "#0050ff", "#ff6000", "#00c0ff"],
-    "Neón": ["#ff00a0", "#00e0ff", "#a000ff", "#00ff90"],
-    "Tropical": ["#00ff40", "#ffe000", "#ff7000", "#00ffc0"],
-    "Rojo pasión": ["#ff0000", "#ff0040", "#c00000", "#ff2000"],
-    "Hielo": ["#ffffff", "#a0e0ff", "#4080ff", "#e0f0ff"],
-    "Arcoíris": ["#ff0000", "#ffa000", "#ffff00", "#00ff00", "#00a0ff", "#8000ff"],
+    # ---- tranquilas: Kelvin cálidos, ámbar, pasteles; fríos suaves
+    "Océano profundo": ["#0a2cff", "#00a6ff", "#00e0c8", "#8fd0ff"],
+    "Hora dorada": ["k2200", "#ff8a00", "#ff4a1c", "#ffb070"],
+    "Bosque": ["#00c050", "#a0ff00", "#00f0a0", "#ffc850"],
+    "Nebulosa": ["#6a00ff", "uv", "#ff5ad8", "#3a6bff"],
+    "Brasas": ["#ff2a00", "k1800", "#1a3cff", "#ff7a00"],
+    "Lounge": ["#ff2a8a", "#8a2bff", "#00c8ff", "#ffb0d8"],
+    "Brisa": ["#00e08a", "#ffd040", "#40d0ff", "#ff9a50"],
+    "Velas": ["k1800", "#ff6a00", "#ff2a0a", "#ff8c3a"],
+    "Glaciar": ["k9000", "#a8dcff", "#4f7dff", "k6500"],
+    "Aurora": ["#00ff7a", "#00d8d0", "#7a3cff", "#ff3cc8", "#2050ff"],
+    # ---- rápidas
+    "Corriente": ["#0040ff", "#00c8ff", "k8000", "#00ffd0"],
+    "Fuego": ["#ff2000", "#ff7a00", "#ffb000", "k1800"],
+    "Verde y magenta": ["#00ff40", "#a0ff00", "#ff00a0", "#ff40ff"],
+    "Violeta y luz negra": ["uv", "#ff00c8", "k8000", "#7a00ff"],
+    "Tormenta": ["#1a2cff", "uv", "k8000", "#5080ff"],
+    "Neón": ["#ff0090", "#ffe600", "#00e5ff", "#7a00ff"],
+    "Carnaval": ["#ffd000", "#ff0080", "#ff7000", "#8000ff", "#00e060", "#0090ff"],
+    "Corazón": ["#ff0020", "#ff2a8a", "k2200", "#a000ff"],
+    "Ventisca": ["k9000", "#3060ff", "uv", "#90c8ff"],
+    "Carrusel": ["#ff0000", "#ffb000", "#00ff60", "#00c8ff", "#7a00ff", "#ff00a0"],
+    # ---- bailables: saturados en pares complementarios, blanco en el golpe
+    "Ola gigante": ["#0040ff", "#00e5ff", "#ff00a0", "k8000"],
+    "Cumbia": ["#ffb000", "#ff2060", "#00a0ff", "#00d090"],
+    "Selva": ["#00ff30", "#ffd000", "#ff00c0", "#00b0ff"],
+    "Rave": ["uv", "#7a00ff", "k9000", "#00e5ff"],
+    "Choque": ["#ff1000", "#ff6000", "#0030ff", "k6500"],
+    "Láser": ["#00ff90", "uv", "#ff00a0", "#00a0ff"],
+    "Fiesta": ["#ff7a00", "#ff2d6f", "#00e0a0", "#ffd000"],
+    "Perreo": ["#ff0030", "#ff7a00", "#a000ff", "uv"],
+    "Techno": ["k9000", "#3a50ff", "uv", "k6000"],
+    "Festival": ["#ff0040", "#ffc000", "#7a00ff", "#00e5ff", "#0040ff", "#60ff00"],
 }
 
 ENERGIAS = ("Tranqui", "Rápida", "Bailable")
@@ -52,6 +106,22 @@ ENERGIAS = ("Tranqui", "Rápida", "Bailable")
 def _rgb(hex_color: str) -> tuple:
     h = hex_color.lstrip("#")
     return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+@lru_cache(maxsize=None)
+def tono(spec: str) -> tuple:
+    """Color de paleta → (R, G, B, UV) de 0 a 1: «#rrggbb», «k3200» o «uv»."""
+    s = str(spec).strip().lower()
+    if s == "uv":
+        return (*UV_VISTO, 1.0)
+    if s.startswith("k"):
+        return (*kelvin_a_rgb(float(s[1:])), 0.0)
+    return (*_rgb(s), 0.0)
+
+
+def tono_hex(spec: str) -> str:
+    """Cómo se muestra en la pantalla (tarjetas de escena)."""
+    return "#" + "".join(f"{round(x * 255):02x}" for x in tono(spec)[:3])
 
 
 def _mezclar(a: tuple, b: tuple, f: float) -> tuple:
@@ -93,6 +163,10 @@ def M(compases, color, luz, mov, estrobo="no", laser="apagado", cubos="seguir") 
     return Momento(compases, color, luz, mov, estrobo, laser, cubos)
 
 
+# Modos de color que ponen a todas las luces del mismo color a propósito
+COLOR_UNICO = ("unisono", "blanco")
+
+
 @dataclass(frozen=True)
 class Escena:
     nombre: str
@@ -102,8 +176,20 @@ class Escena:
     momentos: tuple = field(default_factory=tuple)
 
     @property
+    def tonos(self) -> list:
+        """La paleta en (R, G, B, UV)."""
+        return [tono(c) for c in PALETAS[self.paleta]]
+
+    @property
     def colores(self) -> list:
-        return [_rgb(c) for c in PALETAS[self.paleta]]
+        """La paleta en (R, G, B) como se ve (la luz negra, violeta): barras por píxel."""
+        return [t[:3] for t in self.tonos]
+
+    @property
+    def blanco(self) -> tuple:
+        """El blanco de la escena: el primer Kelvin de su paleta (neutro 6500 K si no tiene)."""
+        k = next((c for c in PALETAS[self.paleta] if str(c).lower().startswith("k")), "k6500")
+        return tono(k)
 
 
 def _E(nombre, paleta, energia, descripcion, *momentos) -> Escena:
@@ -113,101 +199,108 @@ def _E(nombre, paleta, energia, descripcion, *momentos) -> Escena:
 # ---------------------------------------------------------------- las 30
 
 ESCENAS = [
-    # ------------------------------------------------ Tranqui: colores iguales, todo lento
-    _E("Marea", "Océano", "Tranqui", "Azules que van y vienen como olas",
-       M(8, "suave", "ola", "ola"), M(8, "suave", "respira", "circulo", cubos="lento")),
-    _E("Atardecer dorado", "Atardecer", "Tranqui", "Naranjas cálidos que respiran, tiras encendidas",
+    # ------------------------------------------------ Tranqui: fundidos largos, todo lento
+    _E("Marea", "Océano profundo", "Tranqui", "Azul profundo, celeste y turquesa en degradé que va y viene",
+       M(8, "ola", "ola", "ola"), M(8, "duo", "respira", "circulo", cubos="lento")),
+    _E("Atardecer dorado", "Hora dorada", "Tranqui", "Blanco cálido 2200 K, ámbar y coral que respiran, tiras encendidas",
        M(8, "suave", "respira", "abanico", "tiras_fijas"), M(8, "ola", "ola", "ola")),
-    _E("Bosque encantado", "Bosque", "Tranqui", "Verdes que titilan como luciérnagas, láser dibujando",
-       M(8, "suave", "velas", "ballyhoo"), M(8, "suave", "respira", "ola", laser="dibujo")),
-    _E("Nebulosa", "Lavanda", "Tranqui", "Violetas flotando, cubos girando despacio, láser de puntos",
-       M(8, "suave", "respira", "circulo", cubos="lento"), M(8, "ola", "ola", "ballyhoo", laser="puntos")),
-    _E("Brasas", "Fuego y hielo", "Tranqui", "Rojo y azul que se cruzan lento",
+    _E("Bosque encantado", "Bosque", "Tranqui", "Verdes y lima con luciérnagas cálidas, láser dibujando",
+       M(8, "suave", "velas", "ballyhoo"), M(8, "duo", "respira", "ola", laser="dibujo")),
+    _E("Nebulosa", "Nebulosa", "Tranqui", "Violeta, luz negra y rosa flotando; cubos lentos y láser de puntos",
+       M(8, "duo", "respira", "circulo", cubos="lento"), M(8, "ola", "ola", "ballyhoo", laser="puntos")),
+    _E("Brasas", "Brasas", "Tranqui", "Rojo brasa y 1800 K de un lado, azul profundo del otro, cruces lentos",
        M(8, "espejo", "respira", "cruce"), M(8, "suave", "velas", "ola")),
-    _E("Lounge neón", "Neón", "Tranqui", "Rosa y cian de bar, movimientos mínimos",
-       M(8, "suave", "respira", "ola"), M(8, "suave", "fija", "abanico", "tiras_fijas")),
-    _E("Brisa tropical", "Tropical", "Tranqui", "Verdes y amarillos que se mecen",
-       M(8, "ola", "ola", "abanico"), M(8, "suave", "respira", "ballyhoo")),
-    _E("Velas", "Rojo pasión", "Tranqui", "Rojos con parpadeo de vela, íntimo",
-       M(8, "suave", "velas", "quieto"), M(8, "suave", "respira", "ola")),
-    _E("Glaciar", "Hielo", "Tranqui", "Blancos y celestes fríos, láser zoom lento",
-       M(8, "suave", "respira", "circulo"), M(8, "suave", "ola", "ola", laser="zoom")),
-    _E("Aurora", "Arcoíris", "Tranqui", "Los colores pasan despacio de una luz a la otra",
+    _E("Lounge neón", "Lounge", "Tranqui", "Rosa, violeta y cian de bar con pasteles, movimientos mínimos",
+       M(8, "duo", "respira", "ola"), M(8, "suave", "fija", "abanico", "tiras_fijas")),
+    _E("Brisa tropical", "Brisa", "Tranqui", "Verde agua, amarillo cálido y celeste que se mecen",
+       M(8, "ola", "ola", "abanico"), M(8, "duo", "respira", "ballyhoo")),
+    _E("Velas", "Velas", "Tranqui", "Luz de vela: 1800 K, ámbar y rojo con parpadeo, íntimo",
+       M(8, "suave", "velas", "quieto"), M(8, "duo", "respira", "ola")),
+    _E("Glaciar", "Glaciar", "Tranqui", "Blanco frío 9000 K, celeste pastel y azul acero, láser zoom lento",
+       M(8, "suave", "respira", "circulo"), M(8, "ola", "ola", "ola", laser="zoom")),
+    _E("Aurora", "Aurora", "Tranqui", "Verde, turquesa, violeta y magenta de aurora austral pasando de luz en luz",
        M(8, "ola", "ola", "ballyhoo"), M(8, "suave", "respira", "circulo", laser="dibujo", cubos="lento")),
 
-    # ------------------------------------------------ Rápida: mismos colores, más energía
-    _E("Corriente", "Océano", "Rápida", "Olas rápidas de azul con persecución",
+    # ------------------------------------------------ Rápida: cambios en el golpe con fundido corto
+    _E("Corriente", "Corriente", "Rápida", "Olas rápidas de azul y turquesa con destellos de blanco frío",
        M(4, "ola", "persecucion", "ola"), M(4, "golpe", "ola", "circulo", "tiras_acento", "figura")),
-    _E("Fuego", "Atardecer", "Rápida", "Llamas: parpadeo naranja y tiras chispeando",
+    _E("Fuego", "Fuego", "Rápida", "Llamas: rojo, naranja y ámbar titilando, tiras chispeando",
        M(4, "fuego", "velas", "ballyhoo", "tiras_ritmo"), M(4, "alternado", "alterna", "cruce", laser="animada")),
-    _E("Persecución", "Bosque", "Rápida", "La luz corre de una punta a la otra",
-       M(4, "unisono", "persecucion", "tempo"), M(4, "alternado", "pingpong", "abanico", "tiras_acento", "barrido")),
-    _E("Pulso violeta", "Lavanda", "Rápida", "Latidos violetas y cubos girando",
+    _E("Persecución", "Verde y magenta", "Rápida", "La luz corre de una punta a la otra, verde contra magenta",
+       M(4, "golpe", "persecucion", "tempo"), M(4, "alternado", "pingpong", "abanico", "tiras_acento", "barrido")),
+    _E("Pulso violeta", "Violeta y luz negra", "Rápida", "Luz negra y blanco frío latiendo, cubos girando",
        M(4, "golpe", "latido", "circulo", cubos="rapido"), M(4, "espejo", "contratiempo", "cruce", "tiras_ritmo", "zoom")),
-    _E("Tormenta", "Fuego y hielo", "Rápida", "Oscuro con relámpagos de estrobo",
+    _E("Tormenta", "Tormenta", "Rápida", "Azul oscuro y luz negra con relámpagos blancos",
        M(4, "blanco", "relampago", "ballyhoo", "relampago"), M(4, "espejo", "ola", "cruce", laser="estrobo")),
-    _E("Ping-pong neón", "Neón", "Rápida", "La luz rebota de izquierda a derecha",
+    _E("Ping-pong neón", "Neón", "Rápida", "Rosa contra cian, amarillo contra violeta: la luz rebota",
        M(4, "alternado", "pingpong", "tempo", laser="animada"), M(4, "golpe", "golpe", "abanico", "tiras_acento")),
-    _E("Carnaval", "Tropical", "Rápida", "Colores alternados y abanicos",
+    _E("Carnaval", "Carnaval", "Rápida", "Amarillo, fucsia, naranja, violeta, verde y celeste alternados",
        M(4, "alternado", "alterna", "abanico", "tiras_ritmo"), M(4, "ola", "persecucion", "circulo", laser="figura")),
-    _E("Latido", "Rojo pasión", "Rápida", "Doble golpe como un corazón",
-       M(4, "unisono", "latido", "quieto"), M(4, "espejo", "latido", "cruce", "golpe_final", "figura")),
-    _E("Ventisca", "Hielo", "Rápida", "Blanco helado, rachas de estrobo",
+    _E("Latido", "Corazón", "Rápida", "Doble golpe como un corazón: rojo, rosa y blanco cálido",
+       M(4, "duo", "latido", "quieto"), M(4, "espejo", "latido", "cruce", "golpe_final", "figura")),
+    _E("Ventisca", "Ventisca", "Rápida", "Blanco helado y luz negra, rachas de estrobo",
        M(4, "suave", "ola", "ballyhoo", "tiras_acento"), M(4, "blanco", "relampago", "techo_piso", "relampago", "puntos")),
-    _E("Carrusel", "Arcoíris", "Rápida", "Cada luz de un color, girando como calesita",
+    _E("Carrusel", "Carrusel", "Rápida", "Cada luz de un color, girando como calesita",
        M(4, "arcoiris", "fija", "circulo", cubos="rapido"), M(4, "arcoiris", "persecucion", "ola", laser="tunel")),
 
-    # ------------------------------------------------ Bailable: al tempo, con subidas y golpes
-    _E("Ola gigante", "Océano", "Bailable", "Subida con estrobo creciente y explosión",
-       M(4, "unisono", "golpe", "tempo", "tiras_acento", "figura"),
-       M(2, "golpe", "subida", "techo_piso", "subida", "zoom"),
-       M(4, "alternado", "golpe", "cruce", "todo", "tunel", "rapido"),
+    # ------------------------------------------------ Bailable: cortes al golpe, subidas y blanco en el 1
+    _E("Ola gigante", "Ola gigante", "Bailable", "Azul y cian contra magenta; subida con estrobo y golpe en blanco",
+       M(4, "golpe", "golpe", "tempo", "tiras_acento", "figura"),
+       M(2, "unisono", "subida", "techo_piso", "subida", "zoom"),
+       M(4, "acento", "golpe", "cruce", "todo", "tunel", "rapido"),
        M(4, "ola", "persecucion", "ola", "tiras_ritmo", "barrido")),
-    _E("Cumbia", "Atardecer", "Bailable", "Contratiempo y caderas: barridos de lado a lado",
+    _E("Cumbia", "Cumbia", "Bailable", "Ámbar contra celeste y fucsia contra verde, caderas de lado a lado",
        M(4, "alternado", "contratiempo", "cruce", "tiras_ritmo", "animada"),
        M(4, "golpe", "golpe", "tempo", "tiras_acento", "barrido"),
        M(4, "espejo", "pingpong", "abanico", laser="figura")),
-    _E("Selva", "Bosque", "Bailable", "Ritmo dembow, verdes salvajes y láser en puntos",
+    _E("Selva", "Selva", "Bailable", "Dembow en verde contra magenta y amarillo contra azul, láser en puntos",
        M(4, "golpe", "dembow", "tempo", "tiras_ritmo", "puntos"),
        M(4, "alternado", "persecucion", "ballyhoo", "tiras_acento", "animada", "lento"),
        M(4, "unisono", "subida", "techo_piso", "subida", "estrobo")),
-    _E("Rave", "Lavanda", "Bailable", "Túnel de láser, estrobos y cubos a fondo",
+    _E("Rave", "Rave", "Bailable", "Luz negra y blanco frío, túnel de láser, estrobos y cubos a fondo",
        M(4, "golpe", "golpe", "circulo", "tiras_ritmo", "tunel", "rapido"),
        M(2, "unisono", "subida", "techo_piso", "subida", "zoom"),
-       M(4, "alternado", "apagon", "cruce", "todo", "estrobo", "rapido"),
+       M(4, "acento", "apagon", "cruce", "todo", "estrobo", "rapido"),
        M(4, "espejo", "contratiempo", "abanico", "tiras_acento", "animada")),
-    _E("Choque", "Fuego y hielo", "Bailable", "Rojo contra azul, golpes de martillo",
+    _E("Choque", "Choque", "Bailable", "Rock: rojo contra azul, naranja contra blanco, golpes de martillo",
        M(4, "espejo", "golpe", "cruce", "tiras_acento", "figura"),
-       M(4, "espejo", "alterna", "tempo", "tiras_ritmo", "barrido"),
+       M(4, "golpe", "alterna", "tempo", "tiras_ritmo", "barrido"),
        M(2, "blanco", "subida", "techo_piso", "subida", "estrobo"),
-       M(4, "alternado", "golpe", "abanico", "todo", "tunel", "rapido")),
-    _E("Láser show", "Neón", "Bailable", "El láser es protagonista: figura nueva en cada compás",
-       M(4, "unisono", "respira", "quieto", "no", "animada"),
+       M(4, "acento", "golpe", "abanico", "todo", "tunel", "rapido")),
+    _E("Láser show", "Láser", "Bailable", "El láser es protagonista: figura nueva en cada compás, verde y magenta",
+       M(4, "duo", "respira", "quieto", "no", "animada"),
        M(4, "golpe", "golpe", "ola", "tiras_acento", "tunel"),
        M(4, "alternado", "contratiempo", "abanico", "no", "dibujo"),
-       M(4, "golpe", "golpe", "cruce", "golpe_final", "puntos")),
-    _E("Fiesta tropical", "Tropical", "Bailable", "Alegre: colores que saltan y abanicos",
+       M(4, "acento", "golpe", "cruce", "golpe_final", "puntos")),
+    _E("Fiesta tropical", "Fiesta", "Bailable", "Mango contra turquesa y fucsia contra amarillo que saltan",
        M(4, "golpe", "golpe", "abanico", "tiras_ritmo", "animada"),
        M(4, "alternado", "pingpong", "tempo", "tiras_acento", "figura", "lento"),
        M(4, "arcoiris", "persecucion", "circulo", "golpe_final", "zoom")),
-    _E("Reggaetón", "Rojo pasión", "Bailable", "Golpes en dembow, rojos y cubos girando",
-       M(4, "unisono", "dembow", "tempo", "tiras_ritmo", "figura"),
+    _E("Reggaetón", "Perreo", "Bailable", "Dembow en rojo contra violeta y ámbar contra luz negra, cubos girando",
+       M(4, "duo", "dembow", "tempo", "tiras_ritmo", "figura"),
        M(4, "espejo", "dembow", "cruce", "tiras_acento", "barrido", "rapido"),
-       M(2, "golpe", "subida", "techo_piso", "subida", "estrobo"),
-       M(4, "alternado", "golpe", "abanico", "todo", "animada")),
-    _E("Techno blanco", "Hielo", "Bailable", "Blanco duro, apagones y estrobo seco",
+       M(2, "unisono", "subida", "techo_piso", "subida", "estrobo"),
+       M(4, "acento", "golpe", "abanico", "todo", "animada")),
+    _E("Techno blanco", "Techno", "Bailable", "Blanco frío y luz negra, apagones y estrobo seco",
        M(4, "blanco", "apagon", "tempo", "tiras_acento", "estrobo"),
-       M(4, "blanco", "golpe", "techo_piso", "tiras_ritmo", "tunel", "rapido"),
+       M(4, "golpe", "golpe", "techo_piso", "tiras_ritmo", "tunel", "rapido"),
        M(2, "blanco", "subida", "quieto", "subida", "zoom"),
-       M(4, "suave", "persecucion", "cruce", "todo", "puntos")),
-    _E("Festival", "Arcoíris", "Bailable", "Todo junto: arcoíris, láser, estrobo y cubos",
+       M(4, "espejo", "persecucion", "cruce", "todo", "puntos")),
+    _E("Festival", "Festival", "Bailable", "Todo junto: arcoíris, complementarios, láser, estrobo y cubos",
        M(4, "arcoiris", "golpe", "circulo", "tiras_acento", "animada", "rapido"),
        M(4, "golpe", "persecucion", "abanico", "tiras_ritmo", "tunel"),
        M(2, "unisono", "subida", "techo_piso", "subida", "zoom"),
-       M(4, "arcoiris", "golpe", "cruce", "todo", "estrobo", "rapido")),
+       M(4, "acento", "golpe", "cruce", "todo", "estrobo", "rapido")),
 ]
 
 assert len(ESCENAS) == 30
+
+# Nombres de la primera versión («Océano · Tranqui»): paleta vieja × energía → escena.
+# Las escenas guardan su lugar: la i-ésima tranquila, rápida y bailable eran de la paleta i.
+_PALETAS_VIEJAS = ("Océano", "Atardecer", "Bosque", "Lavanda", "Fuego y hielo", "Neón",
+                   "Tropical", "Rojo pasión", "Hielo", "Arcoíris")
+NOMBRES_VIEJOS = {f"{p} · {energia}": ESCENAS[j * 10 + i].nombre
+                  for j, energia in enumerate(ENERGIAS) for i, p in enumerate(_PALETAS_VIEJAS)}
 
 
 def todas() -> list[Escena]:
@@ -230,6 +323,7 @@ class Aspecto:
     laser: Optional[dict] = None  # None = láser apagado
     cubos: str = "seguir"         # seguir · lento · rapido
     cubos_fase: float = 0.0       # con cubos girando: 0..1 de la vuelta (ida y vuelta)
+    uv: float = 0.0               # luz negra pedida (al LED UV si la luz lo tiene)
 
 
 @dataclass
@@ -258,31 +352,76 @@ def _triangulo(vueltas: float) -> float:
     return 1.0 - abs(2 * f - 1)
 
 
+# Cuánto tarda el cambio de color, en tiempos (golpes): None = fundido durante todo el paso
+# (tranquilas), ¼ de tiempo en las rápidas, corte seco en el golpe en las bailables.
+FUNDIDO_COLOR = {"Tranqui": None, "Rápida": 0.25, "Bailable": 0.0}
+
+
+def _paso(C: list, x: float, tiempos_por_paso: float, energia: str, i_extra: int = 0) -> tuple:
+    """Color de la paleta en el paso x (un paso cada «tiempos_por_paso» golpes), fundido desde
+    el color anterior según la energía. «i_extra» corre el índice (pares, luces)."""
+    n = len(C)
+    i = math.floor(x)
+    actual = C[(i + i_extra) % n]
+    fundido = FUNDIDO_COLOR.get(energia, 0.0)
+    if fundido is None:
+        parte = 1.0
+    else:
+        parte = fundido / max(1e-6, tiempos_por_paso)
+    f = x - i
+    if parte <= 0 or f >= parte:
+        return actual
+    return _mezclar(C[(i - 1 + i_extra) % n], actual, _suave(f / parte))
+
+
 def _color(esc: Escena, c: Contexto) -> tuple:
-    C, n, modo = esc.colores, len(esc.colores), c.momento.color
-    periodo = {"Tranqui": 18.0, "Rápida": 5.0}.get(c.energia, 4.0) / c.velocidad
+    """(R, G, B, UV) del equipo según el modo de color del momento."""
+    C, n, modo, en = esc.tonos, len(esc.tonos), c.momento.color, c.energia
+    par = n // 2 if n > 1 else 0                  # el contraste del color i es el i + n/2
+    impar = c.orden % 2
+    lento = en == "Tranqui"
     if modo == "suave":
-        x = c.t / periodo
-        i = int(x) % n
-        return _mezclar(C[i], C[(i + 1) % n], _suave(x - int(x)))
+        # degradé de un paso de paleta de izquierda a derecha, que avanza despacio
+        x = (c.t / (18.0 / c.velocidad) if lento else c.golpe / 8) + c.pos
+        i = math.floor(x)
+        return _mezclar(C[i % n], C[(i + 1) % n], _suave(x - i))
+    if modo == "duo":
+        # dos colores vecinos (armonía), pares e impares, que se intercambian despacio
+        if lento:
+            x = c.t / (14.0 / c.velocidad)
+            i = math.floor(x)
+            return _mezclar(C[(i + impar) % n], C[(i + 1 + impar) % n], _suave(x - i))
+        return _paso(C, c.golpe / 8, 8, en, impar)
     if modo == "ola":
-        x = c.t / periodo + c.pos * 0.8
-        i = int(x) % n
-        return _mezclar(C[i], C[(i + 1) % n], _suave(x - int(x)))
+        # los colores viajan por las luces: media paleta a lo ancho
+        if lento:
+            x = c.t / (12.0 / c.velocidad) - c.pos * n / 2
+            i = math.floor(x)
+            return _mezclar(C[i % n], C[(i + 1) % n], _suave(x - i))
+        return _paso(C, c.golpe / 2 - c.pos * n / 2, 2, en)
     if modo == "golpe":
-        return C[int(c.golpe) % n]
+        # en cada tiempo cambia el par; pares e impares en colores que contrastan
+        return _paso(C, c.golpe, 1, en, impar * par)
     if modo == "alternado":
-        return C[(c.compas + c.orden) % n]
+        return _paso(C, c.golpe / 4, 4, en, c.orden)
     if modo == "espejo":
         lado = 0 if c.pos < 0.5 else 1
-        return C[(lado + int(c.golpe / 2)) % 2 % n]
+        return _paso(C, c.golpe / (4 if lento else 2), 4 if lento else 2, en, lado * par)
+    if modo == "acento":
+        # pares que contrastan, cambian en cada compás; el 1 entra en blanco y cae al color
+        base = _paso(C, c.golpe / 4, 4, en, impar * par)
+        if int(c.golpe) % 4 == 0:
+            return _mezclar(base, esc.blanco, _decay(c.fase, 4))
+        return base
     if modo == "arcoiris":
-        return _hsl(c.pos * 0.8 + c.t * 0.08 * c.velocidad)
+        return (*_hsl(c.pos * 0.8 + c.t * 0.08 * c.velocidad), 0.0)
     if modo == "fuego":
-        return _mezclar(C[0], C[min(1, n - 1)], azar(int(c.t * 6) + c.orden * 17))
+        chispa = azar(int(c.t * 6) + c.orden * 17)
+        brasa = C[min(2, n - 1)] if azar(int(c.t * 2) + c.orden * 5) > 0.7 else C[0]
+        return _mezclar(brasa, C[min(1, n - 1)], chispa)
     if modo == "blanco":
-        return (1.0, 1.0, 1.0)
-    return C[c.compas % n]          # unísono: cambia en cada compás
+        return esc.blanco
+    return _paso(C, c.golpe / 4, 4, en)            # unísono: todas juntas, cambia en cada compás
 
 
 def _luz(c: Contexto) -> float:
@@ -413,6 +552,30 @@ def _laser(c: Contexto) -> Optional[dict]:
     return pedido
 
 
+def _calcular(escena: Escena, c: Contexto) -> Aspecto:
+    m = c.momento
+    a = Aspecto()
+    r, g, b, uv = _color(escena, c)
+    a.color, a.uv = (r, g, b), uv
+    a.nivel = max(0.0, min(1.0, _luz(c)))
+    a.pan, a.tilt = _movimiento(c)
+    a.velocidad_motor = {"Tranqui": 0.25, "Rápida": 0.7}.get(escena.energia, 1.0)
+    a.estrobo, a.tira, a.tira_tasa = _estrobo(c)
+    a.laser = _laser(c)
+    a.cubos = m.cubos
+    if m.cubos in ("lento", "rapido"):
+        # vueltas de los cubos movidas por la consola (no el «automático» de la luz, que
+        # además pone sus propios colores): una vuelta entera de ida y otra de vuelta
+        # una vuelta (360°) en 8 tiempos lento / 4 tiempos rápido: ~90°/s y ~180°/s a 120 BPM
+        a.cubos_fase = _triangulo(c.golpe / (16 if m.cubos == "lento" else 8))
+    return a
+
+
+# Fundido al pasar de un momento al siguiente, en tiempos de la escena (en las tranquilas el
+# reloj va a la mitad: 4 = un compás de 8 tiempos de la música). Las bailables cortan en el 1.
+FUNDIDO_MOMENTO = {"Tranqui": 4.0, "Rápida": 1.0}
+
+
 def aspecto(escena: Escena, t: float, k: int, total: int, bpm: float, velocidad: float,
             pos: Optional[float] = None, golpe: Optional[float] = None) -> Aspecto:
     """Cálculo puro de la escena para el equipo en el lugar k (izq → der) de «total».
@@ -429,23 +592,23 @@ def aspecto(escena: Escena, t: float, k: int, total: int, bpm: float, velocidad:
         if resto < m.compases:
             break
         resto -= m.compases
-    avance = (resto + (golpe / 4) % 1.0) / m.compases
+    dentro = resto * 4 + golpe % 4.0                  # tiempos desde que empezó el momento
+    avance = dentro / (4 * m.compases)
     c = Contexto(t=t, golpe=golpe, fase=golpe % 1.0, compas=compas, momento=m, indice_momento=i,
                  avance=avance, pos=pos if pos is not None else (k / max(1, total - 1)),
                  orden=k, total=total, energia=escena.energia, velocidad=velocidad)
-    a = Aspecto()
-    a.color = _color(escena, c)
-    a.nivel = max(0.0, min(1.0, _luz(c)))
-    a.pan, a.tilt = _movimiento(c)
-    a.velocidad_motor = {"Tranqui": 0.25, "Rápida": 0.7}.get(escena.energia, 1.0)
-    a.estrobo, a.tira, a.tira_tasa = _estrobo(c)
-    a.laser = _laser(c)
-    a.cubos = m.cubos
-    if m.cubos in ("lento", "rapido"):
-        # vueltas de los cubos movidas por la consola (no el «automático» de la luz, que
-        # además pone sus propios colores): una vuelta entera de ida y otra de vuelta
-        # una vuelta (360°) en 8 tiempos lento / 4 tiempos rápido: ~90°/s y ~180°/s a 120 BPM
-        a.cubos_fase = _triangulo(golpe / (16 if m.cubos == "lento" else 8))
+    a = _calcular(escena, c)
+    ventana = FUNDIDO_MOMENTO.get(escena.energia, 0.0)
+    if ventana and dentro < ventana and len(escena.momentos) > 1:
+        # transición: el momento anterior (como terminó) se funde en el nuevo
+        j = (i - 1) % len(escena.momentos)
+        b = _calcular(escena, replace(c, momento=escena.momentos[j], indice_momento=j, avance=1.0))
+        f = _suave(dentro / ventana)
+        a.color = _mezclar(b.color, a.color, f)
+        a.uv = b.uv + (a.uv - b.uv) * f
+        a.nivel = b.nivel + (a.nivel - b.nivel) * f
+        a.pan = b.pan + (a.pan - b.pan) * f
+        a.tilt = b.tilt + (a.tilt - b.tilt) * f
     return a
 
 
@@ -514,6 +677,16 @@ def _valor_laser(atr: str, canal: dict, pedido: dict, x_pos: float) -> Optional[
     return None
 
 
+def grados_cabeza(montaje: Optional[dict], pan: float, tilt: float) -> tuple:
+    """(pan, tilt) en grados desde el centro del recorrido para una cabeza móvil: el movimiento
+    de la escena (pan, tilt de −1 a 1) alrededor de «tilt_base» del montaje (0 techo · 90
+    horizontal), corregido por la «inclinación» del cuerpo como la dibuja el 3D, así una
+    cabeza inclinada apunta adonde apuntaría derecha (apuntar.compensar_inclinacion)."""
+    montaje = montaje or {}
+    return compensar_inclinacion(pan * AMPLITUD_PAN, float(montaje.get("tilt_base", 100)) + tilt * AMPLITUD_TILT,
+                                 float(montaje.get("inclinacion", 0) or 0))
+
+
 def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velocidad: bool,
                     montaje: Optional[dict] = None) -> None:
     """Pone en el universo los canales del equipo según el aspecto pedido.
@@ -524,7 +697,9 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
     es_laser = equipo["tipo"] == "laser"
     # color y nivel: mezcla central (blanco, ámbar, lima y UV si los tiene, ganancia,
     # curva del dimmer y dimmer virtual sin canal de intensidad; ver luz.py)
-    luz = valores_luz({c["atributo"] for c in equipo["canales"]}, fisico, a.color, a.nivel, uv_auto=True)
+    luz = valores_escena({c["atributo"] for c in equipo["canales"]}, fisico, a.color, a.nivel, a.uv)
+    # cabezas móviles: el movimiento alrededor de tilt_base, corregido por la inclinación
+    pan_g, tilt_g = grados_cabeza(montaje, a.pan, a.tilt)
     inicio = equipo.get("inicio", equipo["direccion"])       # canal global (universo 1 = dirección)
     for i, c in enumerate(equipo["canales"]):
         dmx = inicio + i
@@ -579,13 +754,11 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
             if manual:
                 v = _en_rango(manual, 0.5 + x / 2)
             elif recorrido and equipo["tipo"] == "cabeza_movil":
+                tope = recorrido / 2 - 2              # nunca más de lo que la cabeza puede girar
                 if atr == "posicion.pan":
-                    v = _a_dmx_grados(x * AMPLITUD_PAN, recorrido, montaje.get("invertir_pan", False))
+                    v = _a_dmx_grados(max(-tope, min(tope, pan_g)), recorrido, montaje.get("invertir_pan", False))
                 else:
-                    grados = montaje.get("tilt_base", 100) + x * AMPLITUD_TILT
-                    tope = recorrido / 2 - 2          # nunca más de lo que la cabeza puede inclinar
-                    grados = max(-tope, min(tope, grados))
-                    v = _a_dmx_grados(grados, recorrido, montaje.get("invertir_tilt", False))
+                    v = _a_dmx_grados(max(-tope, min(tope, tilt_g)), recorrido, montaje.get("invertir_tilt", False))
             else:
                 v = 127.5 + 127.5 * x
         elif atr == "posicion.velocidad":
@@ -830,9 +1003,7 @@ class Reproductor:
         """Acepta los nombres de la primera versión («Océano · Tranqui») y los traduce."""
         if nombre in self.escenas or " · " not in str(nombre):
             return nombre
-        paleta, _, energia = str(nombre).partition(" · ")
-        return next((e.nombre for e in self.escenas.values()
-                     if e.paleta == paleta and e.energia == energia), nombre)
+        return NOMBRES_VIEJOS.get(str(nombre), nombre)
 
     def poner_cola(self, cola: list, bucle: bool) -> None:
         limpia = []
@@ -987,7 +1158,7 @@ class Reproductor:
                 "cola_indice": self._cola_indice, "cola_restante": restante,
                 "lista": [{"nombre": e.nombre, "paleta": e.paleta, "energia": e.energia,
                            "descripcion": e.descripcion, "momentos": len(e.momentos),
-                           "colores": PALETAS[e.paleta]} for e in self.escenas.values()],
+                           "colores": [tono_hex(x) for x in PALETAS[e.paleta]]} for e in self.escenas.values()],
                 "propias": [{"nombre": e.nombre, "pasos": [
                     {"duracion": p["duracion"], "fundido": p["fundido"],
                      "colores": self.vista_previa(p["valores"]) if self.vista_previa else []}

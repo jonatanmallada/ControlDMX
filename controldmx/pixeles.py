@@ -22,7 +22,7 @@ El píxel 1 queda a la izquierda vista desde el público y, en una matrix, arrib
 import math
 import re
 
-from .luz import valores_luz
+from .luz import valores_escena
 
 REPARTOS_PIXEL = {
     "entera": "Cada barra entera (una luz)",
@@ -122,11 +122,11 @@ def _mezclar(a: tuple, b: tuple, f: float) -> tuple:
     return tuple(x + (y - x) * f for x, y in zip(a, b))
 
 
-def _poner_color(universo: bytearray, equipo: dict, celdas, rgb: tuple, nivel: float) -> None:
+def _poner_color(universo: bytearray, equipo: dict, celdas, rgb: tuple, nivel: float, uv: float = 0.0) -> None:
     """Color y nivel en los canales de esas celdas (mezcla central de luz.py: blanco,
     ámbar y UV al LED que corresponda, ganancia y dimmer virtual sin intensidad)."""
     atributos = {c["atributo"] for c in equipo["canales"] if c.get("celda") in celdas}
-    valores = valores_luz(atributos, equipo.get("fisico") or {}, rgb, nivel, uv_auto=True)
+    valores = valores_escena(atributos, equipo.get("fisico") or {}, rgb, nivel, uv)
     for i, c in enumerate(equipo["canales"]):
         dmx = equipo.get("inicio", equipo["direccion"]) + i
         if dmx > len(universo) or c.get("celda") not in celdas or c["atributo"] not in valores:
@@ -174,4 +174,4 @@ def pintar_escena(universo: bytearray, equipo: dict, aspecto, colores: list, ene
         x = i / (n - 1)
         rgb = _mezclar(base, otro, 0.6 * x)
         nivel = aspecto.nivel * nivel_pixel(energia, i, n, t, golpe, orden)
-        _poner_color(universo, equipo, set(celdas), rgb, max(0.0, min(1.0, nivel)))
+        _poner_color(universo, equipo, set(celdas), rgb, max(0.0, min(1.0, nivel)), getattr(aspecto, "uv", 0.0))
