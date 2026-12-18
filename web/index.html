@@ -25,7 +25,7 @@
   </div>
 
   <nav class="segmentos vistas" id="vistas">
-    <button data-v="escenas">Escenas</button><button data-v="programador">Programador</button><button data-v="canales">Canales</button><button data-v="escenario">Escenario 3D</button><button data-v="patch">Patch</button><button data-v="biblioteca">Biblioteca</button><button data-v="monitor">Monitor</button><button data-v="cues">Cues</button>
+    <button data-v="escenas">Escenas</button><button data-v="programador">Programador</button><button data-v="canales">Canales</button><button data-v="escenario">Escenario 3D</button><button data-v="patch">Patch</button><button data-v="biblioteca">Biblioteca</button><button data-v="monitor">Monitor</button><button data-v="cues">Cues</button><button data-v="linea" title="Línea de tiempo con una canción">Línea</button>
   </nav>
 
   <div class="estado clicable" id="estado" role="button" tabindex="0" title="Conexión: elegir la interfaz y el puerto">
@@ -66,11 +66,21 @@
         <dt><kbd>Espacio</kbd></dt><dd>Cues: GO (pasa a la cue siguiente)</dd>
         <dt><kbd>Retroceso</kbd></dt><dd>Cues: atrás (vuelve a la cue anterior)</dd>
       </dl>
+      <h3>Línea de tiempo</h3>
+      <dl>
+        <dt><kbd>Espacio</kbd></dt><dd>Reproducir / pausa (en Línea)</dd>
+        <dt><kbd>M</kbd></dt><dd>Marcar un evento en el cursor</dd>
+        <dt><kbd>Enter</kbd></dt><dd>GO de la lista de cues (grabando, queda marcado)</dd>
+        <dt><kbd>R</kbd></dt><dd>Grabar en vivo (prende / apaga)</dd>
+        <dt><kbd>Supr</kbd></dt><dd>Borrar el evento elegido</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Mover el evento elegido (o el cursor) un paso de la grilla</dd>
+        <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Zoom · <kbd>Ctrl</kbd> + ruedita: zoom donde está el mouse</dd>
+      </dl>
     </section>
     <section>
       <h3>Pantallas</h3>
       <dl>
-        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>8</kbd></dt><dd>Escenas · Programador · Canales · Escenario 3D · Patch · Biblioteca · Monitor · Cues</dd>
+        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>9</kbd></dt><dd>Escenas · Programador · Canales · Escenario 3D · Patch · Biblioteca · Monitor · Cues · Línea</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / siguiente de canales (en Canales)</dd>
         <dt><kbd>?</kbd> o <kbd>F1</kbd></dt><dd>Esta ayuda</dd>
       </dl>
@@ -245,6 +255,58 @@
   </aside>
 </main>
 
+<main class="cuerpo" id="vista-linea" hidden>
+  <section class="li-editor">
+    <div class="cues-cabecera li-cabecera">
+      <label class="campo">Línea de tiempo<select id="li-lista"></select></label>
+      <label class="campo">Nombre<input id="li-nombre" placeholder="Ej.: Vals de los novios" maxlength="40"></label>
+      <button class="tecla" id="li-nueva">+ Nueva línea</button>
+      <button class="tecla" id="li-renombrar">Renombrar</button>
+      <button class="tecla" id="li-borrar">Borrar línea</button>
+      <label class="tecla li-cargar" id="li-cargar" title="mp3, wav, ogg, m4a o flac (hasta 40 MB). Queda guardada en el show">♫ Cargar canción…<input type="file" id="li-archivo" accept=".mp3,.wav,.ogg,.oga,.m4a,.flac" hidden></label>
+      <span class="li-cancion" id="li-cancion"></span>
+    </div>
+    <div class="li-transporte">
+      <div class="li-botones">
+        <button class="tecla" id="li-inicio" title="Al principio (Inicio)" aria-label="Al principio">⏮</button>
+        <button class="tecla li-play" id="li-play" title="Reproducir / pausa (Espacio)" aria-label="Reproducir">▶</button>
+        <button class="tecla" id="li-parar" title="Parar y volver al principio" aria-label="Parar">■</button>
+        <button class="tecla li-grabar" id="li-grabar" title="Grabar en vivo (R): mientras suena, cada GO, escena, ejecutor o blackout que toques queda marcado en ese instante"><span class="led"></span>Grabar en vivo</button>
+      </div>
+      <div class="li-reloj" aria-live="off">
+        <b id="li-tiempo">0:00.000</b><span id="li-total">/ 0:00</span>
+        <span class="li-compas" id="li-compas" title="Compás . golpe"></span>
+      </div>
+      <div class="li-grilla">
+        <label class="campo corto">BPM<input id="li-bpm" type="number" min="40" max="220" step="0.01"></label>
+        <button class="tecla tap li-tap" id="li-tap" title="Tocá al ritmo de la canción mientras suena: saca el BPM y el primer golpe">TAP</button>
+        <label class="campo corto" title="Segundo del primer golpe del compás 1">Primer golpe s<input id="li-desfase" type="number" min="0" max="60" step="0.001"></label>
+        <button class="tecla" id="li-golpe" title="El primer golpe es donde está el cursor">⌖ En el cursor</button>
+        <label class="campo corto">Compás<select id="li-compas-sel"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select></label>
+        <label class="campo corto">Grilla<select id="li-division"><option value="1">Golpe</option><option value="2">½ golpe</option><option value="4">¼ golpe</option></select></label>
+        <label class="campo check li-ajustar"><input type="checkbox" id="li-ajustar"> Ajustar a la grilla</label>
+      </div>
+      <div class="segmentos li-zoom" aria-label="Zoom">
+        <button id="li-alejar" title="Alejar (−)">−</button><button id="li-todo" title="Ver la canción entera">Todo</button><button id="li-acercar" title="Acercar (+)">+</button>
+      </div>
+    </div>
+    <div class="li-lienzo" id="li-lienzo">
+      <canvas id="li-canvas" tabindex="0" aria-label="Línea de tiempo: forma de onda y eventos"></canvas>
+      <div class="li-vacio" id="li-vacio"></div>
+    </div>
+    <p class="ayuda li-ayuda">Clic en la onda o la regla: mover el cursor · arrastrá un evento para moverlo (<kbd>Alt</kbd> = sin grilla) ·
+      doble clic en una pista: evento nuevo ahí · ruedita: desplazar · <kbd>Ctrl</kbd> + ruedita: zoom · <kbd>M</kbd> marca en el cursor</p>
+  </section>
+  <aside class="li-panel">
+    <div class="cues-vivo-caja li-proximo" id="li-proximo"></div>
+    <section class="li-evento" id="li-evento" aria-label="Evento"></section>
+    <section class="li-lista-eventos">
+      <header><h3>Eventos</h3><span class="rotulo" id="li-cuenta"></span></header>
+      <div class="li-eventos" id="li-eventos"></div>
+    </section>
+  </aside>
+</main>
+
 <main class="cuerpo" id="vista-escenario" hidden>
   <section class="escena">
     <div class="lienzo" id="lienzo">
@@ -406,6 +468,7 @@
 <script src="/web/conexion.js"></script>
 <script src="/web/ritmo.js"></script>
 <script src="/web/cues.js"></script>
+<script src="/web/linea.js"></script>
 <script src="/web/qr.js"></script>
 <script src="/web/remoto.js"></script>
 <script type="importmap">{ "imports": { "three": "/web/vendor/three/three.module.min.js" } }</script>

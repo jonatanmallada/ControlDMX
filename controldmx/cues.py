@@ -211,6 +211,37 @@ class Cues:
                 raise ValueError("esa cue no existe")
             return self._disparar(int(indice), saltando=True)
 
+    # --- desde la línea de tiempo (linea.py): una cue de cualquier lista, por su número
+
+    def buscar(self, lista: str, numero: str) -> Optional[tuple]:
+        """(cue, índice) de la cue «numero» de la lista, o None."""
+        l = next((x for x in self.listas if x["nombre"] == lista), None)
+        if l is None:
+            return None
+        i = next((k for k, c in enumerate(l["cues"]) if c["numero"] == str(numero)), None)
+        return None if i is None else (l["cues"][i], i)
+
+    def disparar_de(self, lista: str, numero: str) -> list:
+        """Dispara esa cue como un GO (sólo lo que dice). La lista pasa a ser la activa.
+        La línea de tiempo lleva el reloj: la espera («entra sola») de la siguiente no corre."""
+        with self._candado:
+            encontrada = self.buscar(lista, numero)
+            if encontrada is None:
+                raise ValueError(f"no existe la cue {numero} en la lista «{lista}»")
+            self.activa = lista
+            avisos = self._disparar(encontrada[1], saltando=False)
+            self._seguir = False
+            return avisos
+
+    def marcar(self, lista: str, numero: str) -> None:
+        """Deja esa cue como la que está en vivo, sin tocar las luces (salto de la línea)."""
+        with self._candado:
+            encontrada = self.buscar(lista, numero)
+            if encontrada is not None:
+                self.activa = lista
+                self.actual = encontrada[1]
+                self._seguir = False
+
     def reiniciar(self) -> None:
         """Vuelve al principio sin tocar las luces: el próximo GO dispara la primera cue."""
         with self._candado:

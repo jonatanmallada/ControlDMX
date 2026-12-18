@@ -326,6 +326,7 @@ function escribiendo(el) {
 document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.altKey || ev.metaKey || escribiendo(ev.target)) return;
   if (ev.key !== " " && ev.key !== "Backspace") return;
+  if (C.estado.vista === "linea") return;             // en Línea: Espacio = reproducir, Retroceso = borrar evento
   if (!cs.cues.length || document.querySelector("dialog[open]")) return;
   ev.preventDefault();
   // que el botón con el foco no se apriete también con la barra

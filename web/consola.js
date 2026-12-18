@@ -11,7 +11,7 @@ const estado = {
   pagina: 0, porPagina: 24, granMaster: 255, blackout: false, prueba: false,
   unidad: localStorage.getItem("unidad") || "pct",
   vista: location.hash === "#solo-3d" ? "escenario"
-         : ["canales", "patch", "escenario", "escenas", "biblioteca", "programador", "monitor", "cues"].includes(location.hash.slice(1)) ? location.hash.slice(1)
+         : ["canales", "patch", "escenario", "escenas", "biblioteca", "programador", "monitor", "cues", "linea"].includes(location.hash.slice(1)) ? location.hash.slice(1)
          : (localStorage.getItem("vista") || "escenas"),
   patch: [], show: "",
 };
@@ -122,7 +122,8 @@ function recibir(m) {
   } else if (m.tipo === "error") {
     avisar(m.texto);
     window.dispatchEvent(new CustomEvent("dmx-error", { detail: m.texto }));
-  } else if (["paletas", "versiones", "perfil_importado", "conexion", "catalogo", "ritmo", "cues", "remoto", "apuntado", "montaje_propuesta"].includes(m.tipo)) {
+  } else if (["paletas", "versiones", "perfil_importado", "conexion", "catalogo", "ritmo", "cues", "remoto",
+              "apuntado", "montaje_propuesta", "lineas", "linea_vivo"].includes(m.tipo)) {
     window.dispatchEvent(new CustomEvent(`dmx-${m.tipo}`, { detail: m }));
   } else if (m.tipo === "midi") {
     window.dispatchEvent(new CustomEvent("dmx-midi", { detail: m.midi }));
@@ -504,6 +505,7 @@ function mostrarVista(v) {
   $("vista-programador").hidden = v !== "programador";
   $("vista-monitor").hidden = v !== "monitor";
   $("vista-cues").hidden = v !== "cues";
+  $("vista-linea").hidden = v !== "linea";
   [...$("vistas").children].forEach((b) => b.classList.toggle("activo", b.dataset.v === v));
   if (v === "canales") { ajustarAncho(); pintarSalidas(); }
   // la dirección muestra la pantalla: se puede guardar como favorito y anda «atrás»
@@ -512,7 +514,7 @@ function mostrarVista(v) {
   }
   window.dispatchEvent(new CustomEvent("dmx-vista", { detail: v }));
 }
-const VISTAS = ["canales", "patch", "escenario", "escenas", "biblioteca", "programador", "monitor", "cues"];
+const VISTAS = ["canales", "patch", "escenario", "escenas", "biblioteca", "programador", "monitor", "cues", "linea"];
 window.addEventListener("popstate", () => {
   const v = location.hash.slice(1);
   if (VISTAS.includes(v) && v !== estado.vista) mostrarVista(v);
@@ -576,8 +578,8 @@ window.ControlDMX_escribiendo = escribiendo;
 
 document.addEventListener("keydown", (e) => {
   if (escribiendo(e.target) || e.ctrlKey || e.metaKey) return;
-  if (e.altKey) {                                     // Alt + 1…8: cambiar de pantalla
-    const v = ["escenas", "programador", "canales", "escenario", "patch", "biblioteca", "monitor", "cues"][Number(e.key) - 1];
+  if (e.altKey) {                                     // Alt + 1…9: cambiar de pantalla
+    const v = ["escenas", "programador", "canales", "escenario", "patch", "biblioteca", "monitor", "cues", "linea"][Number(e.key) - 1];
     if (v) { e.preventDefault(); mostrarVista(v); }
     return;
   }

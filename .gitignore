@@ -11,6 +11,8 @@ config.json
 registros/
 shows/versiones/
 shows/*.respaldo-*.json
+# canciones de las líneas de tiempo (pesan; van con cada show)
+shows/canciones/
 
 # catálogo local de luces traídas de otros programas (cada biblioteca tiene su licencia)
 catalogo/

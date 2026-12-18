@@ -33,6 +33,8 @@ from .motor import Motor
 from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
 from . import servidor_ritmo
+from . import servidor_linea
+from .linea import Lineas
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
 from .protocolo import CANALES, UNIVERSOS
 from . import puertos
@@ -109,6 +111,9 @@ class Consola:
         self._ejecutores_de: dict = {}       # pantalla → ejecutores en flash que mantiene
         self.cues = Cues(self.reproductor, self.ejecutores)     # lista de cues con GO (cues.py)
         self.cues.cargar(self.show.get("cues"))
+        # línea de tiempo con una canción (linea.py): dispara cues, escenas, ejecutores…
+        self.lineas = Lineas(self.reproductor, self.ejecutores, self.cues, self.motor)
+        self.lineas.cargar(self.show.get("lineas"))
         self._ultima_version = None          # (hora, archivo) de la última versión guardada
         self.reproductor.vista_previa = self.vista_previa
         # «Al ritmo», humo y Move in Black (servidor_ritmo.py): capa de escena con
@@ -287,6 +292,7 @@ class Consola:
                 "paletas": self.show.get("paletas", []),
                 "grupos": self.show.get("grupos", []),
                 "cues": self.cues.estado(),
+                "lineas": self.lineas.estado(),
                 # luces de izquierda a derecha en el escenario (mitades, pares/impares, espejo)
                 "orden_escenario": ordenar([e.numero for e in self.patch.equipos if e.perfil],
                                            posiciones_x(self.show.get("escenario") or {})),
@@ -444,6 +450,7 @@ class Consola:
         self.ejecutores.cargar(datos.get("ejecutores", []))
         servidor_ritmo.cargar(self, datos)
         self.cues.cargar(datos.get("cues"))
+        self.lineas.cargar(datos.get("lineas"))
         self._actualizar_patch()
         self._ultima_version = None
         self.guardar_show()                      # la restauración queda como versión nueva (se puede rehacer)
@@ -640,6 +647,9 @@ class Consola:
         if tipo in servidor_ritmo.MENSAJES:
             await servidor_ritmo.atender(self, mensaje, origen)
             return
+        if tipo in servidor_linea.MENSAJES:                    # línea de tiempo (servidor_linea.py)
+            await servidor_linea.atender(self, mensaje, origen)
+            return
         if tipo in ("remoto_info", "remoto_config"):          # ventana Remoto (controldmx/remoto.py)
             if self.remoto is not None:
                 await self.remoto.atender(mensaje, origen)
@@ -771,6 +781,7 @@ class Consola:
             if guardar:
                 self.show["cues"] = self.cues.a_dict()
                 self.guardar_show()
+                await self.difundir(servidor_linea.estado(self))    # la línea elige cues de estas listas
             await self._difundir_cues(avisos)
             return
         elif tipo in ("deshacer", "version_restaurar", "versiones_lista"):
@@ -1218,6 +1229,7 @@ class Consola:
         app.router.add_get("/", lambda _p: web.FileResponse(RUTA_WEB / "index.html"))
         app.router.add_get("/movil", lambda _p: web.FileResponse(RUTA_WEB / "movil.html"))   # celular / tablet
         app.router.add_static("/web/", RUTA_WEB)
+        servidor_linea.rutas(self, app)                     # canciones de la línea de tiempo
         if self.remoto is not None:
             self.remoto.enganchar(app)                      # OSC y VirtualDJ arrancan y paran con la consola
 
@@ -1227,6 +1239,7 @@ class Consola:
             app["wifi"] = asyncio.create_task(self.vigilar_wifi(app))
             app["ritmo"] = asyncio.create_task(servidor_ritmo.ciclo(self))
             app["cues"] = asyncio.create_task(self.vigilar_cues(app))
+            app["linea"] = asyncio.create_task(servidor_linea.ciclo(self))
 
         async def al_cerrar(app):
             self.humo.apagar()                       # el humo nunca queda prendido al cerrar
@@ -1234,6 +1247,7 @@ class Consola:
             app["wifi"].cancel()
             app["ritmo"].cancel()
             app["cues"].cancel()
+            app["linea"].cancel()
             for ws in list(self.clientes):
                 await ws.close()
             await asyncio.get_running_loop().run_in_executor(None, self.salida.cerrar)
