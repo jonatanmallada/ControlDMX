@@ -6,6 +6,8 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "/web/vendor/three/OrbitControls.js";
+// estructuras de truss nuevas, objetos del salón, gobos y calidad (2026-12-18)
+import * as Obj from "/web/escenario-objetos.js";
 
 const C = window.ControlDMX;
 const $ = (id) => document.getElementById(id);
@@ -19,7 +21,8 @@ let elegido = null;           // id de la estructura elegida (aro en el piso, se
 let manijas = [];             // manijas de giro de la estructura elegida
 let tarimasObj = [];          // grupos de los módulos de escenario (para elegirlos y moverlos)
 /** Estructura o módulo de escenario con ese id (los dos tienen x, z y giro). */
-const buscarElemento = (id) => (esc.soportes || []).find((s) => s.id === id) || (esc.tarimas || []).find((t) => t.id === id);
+const buscarElemento = (id) => (esc.soportes || []).find((s) => s.id === id) || (esc.tarimas || []).find((t) => t.id === id)
+  || (esc.objetos || []).find((o) => o.id === id);
 let esc = null, patch = [], firma = "";
 let luces = [];               // un objeto por equipo con su función «actualizar(t)»
 let activo = false, iniciado = false;
@@ -121,7 +124,7 @@ function materialHaz() {
 class Haz {
   constructor(padre, aperturaGrados, conFoco = true) {
     const medio = THREE.MathUtils.degToRad(aperturaGrados / 2);
-    const geo = new THREE.ConeGeometry(Math.tan(medio) * LARGO_HAZ, LARGO_HAZ, 40, 1, true);
+    const geo = new THREE.ConeGeometry(Math.tan(medio) * LARGO_HAZ, LARGO_HAZ, Obj.calidad().segmentos, 1, true);
     geo.translate(0, -LARGO_HAZ / 2, 0);
     geo.rotateX(-Math.PI / 2);
     this.cono = new THREE.Mesh(geo, materialHaz());
@@ -507,6 +510,11 @@ function armarSoporte(s) {
     const n = s.posiciones || 1;
     for (let p = 1; p <= n; p++) g.add(marcaPosicion(-s.barra / 2 + s.barra * (p - 0.5) / n, s.altura, LADO_TRUSS / 2 + 0.02));
     ancho = s.barra + 0.6;
+  } else if (Obj.TIPOS_TRUSS.includes(s.tipo)) {
+    // truss recto, en L, aros y techo (escenario-objetos.js), con su propia zona para agarrarlos
+    Obj.armarEstructura(s, g, { truss, marcaPosicion, metal, LADO: LADO_TRUSS, lugar: esc.lugar });
+    mundo.add(g);
+    return { ...s, base };
   } else {
     return armarTripode(s, g, base);
   }
@@ -587,7 +595,7 @@ function armarPar(g, e) {
 function armarLaserFijo(g, e) {
   g.add(caja(0.2, 0.1, 0.22));
   const boca = new THREE.Group(); boca.position.z = 0.112; g.add(boca);
-  const laser = new Laser(boca, 64);                   // bastantes rayos para que se lea la figura
+  const laser = new Laser(boca, Obj.calidad().rayosLaser);   // bastantes rayos para que se lea la figura (Básica: la mitad)
   const barrido = e.fisico.barrido_grados || 36;
   return (t) => {
     const modo = leer(e, "laser.modo");
@@ -869,10 +877,11 @@ function armarEquipo(e, k, soportes) {
     local = new THREE.Vector3(0, (m.altura ?? s.altura) - 0.1, (inferior ? -1 : 1) * (LADO_TRUSS / 2 + 0.05));
     g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro) + (inferior ? Math.PI : 0);
   } else {
-    // trípode / pórtico: arriba de la barra o colgada abajo
-    const extra = s.tipo === "portico" ? (inferior ? -0.02 : LADO_TRUSS + 0.02) : (inferior ? -0.03 : 0.02);
-    local = new THREE.Vector3(m.desplazamiento, s.altura + extra, 0);
-    g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro);
+    // trípode / pórtico / truss: arriba de la barra o colgada abajo; en L, aros y techo la
+    // posición también se corre hacia el público y la luz mira según el tramo (giro_posicion)
+    const extra = s.tipo && s.tipo !== "tripode" ? (inferior ? -0.02 : LADO_TRUSS + 0.02) : (inferior ? -0.03 : 0.02);
+    local = new THREE.Vector3(m.desplazamiento, s.altura + extra, m.desplazamiento_z || 0);
+    g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro + (m.giro_posicion || 0));
     if (inferior) g.rotation.z = Math.PI;
   }
   local.applyAxisAngle(new THREE.Vector3(0, 1, 0), giroSoporte);
@@ -914,15 +923,22 @@ function reconstruir() {
   manijas = [];
   armarLugar();
   const soportes = esc.soportes.map(armarSoporte);
+  // objetos del salón: los chicos se agarran como las estructuras; los grandes (pista,
+  // público) como los módulos de escenario (primer toque elige, después se arrastran)
+  const objetos = Obj.armarObjetos(esc.objetos, { mundo, pisoEn, elegido, marcarElegido, lugar: esc.lugar, patch });
+  tripodes.push(...objetos.chicos);
+  tarimasObj.push(...objetos.grandes);
   luces = patch.map((e, k) => armarEquipo(e, k, soportes)).filter(Boolean);
+  Obj.prepararGobos(luces, patch, leer);
+  Obj.aplicarCalidad(renderer, mundo, esc.lugar);
 }
 
 function iniciar() {
   if (iniciado) return;
   iniciado = true;
   const lienzo = $("lienzo");
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+  renderer = new THREE.WebGLRenderer({ antialias: Obj.calidad().antialias, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Obj.calidad().pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   lienzo.prepend(renderer.domElement);
@@ -1002,6 +1018,7 @@ function cuadro() {
       l.rotulo.style.top = `${(1 - proyectado.y) / 2 * r.height}px`;
     }
   }
+  Obj.animarObjetos(t);                                // pista, pantalla LED, público
   renderer.render(escena, camara);
 }
 
@@ -1036,7 +1053,7 @@ function pintarArmado() {
   const opciones = (sel) => esc.soportes.map((s) =>
     `<option value="${escapar(s.id)}" ${s.id === sel ? "selected" : ""}>${escapar(s.nombre)}</option>`).join("");
   const escgs = C.ultimoEstado?.escenografias || { base: [], guardadas: [] };
-  const NOMBRE_TIPO_SOP = { tripode: "Trípode T", torre: "Torre de truss", portico: "Pórtico de truss" };
+  const NOMBRE_TIPO_SOP = { tripode: "Trípode T", torre: "Torre de truss", portico: "Pórtico de truss", ...Obj.NOMBRES_ESTRUCTURAS };
   $("armado-contenido").innerHTML = `
     <div class="grupo-armado">
       <h3>Escenografía</h3>
@@ -1100,16 +1117,23 @@ function pintarArmado() {
           <div class="campos">
             ${campo("Izq. ↔ der. (m)", `soportes.${i}.x`, s.x)}${campo("Fondo ↔ público (m)", `soportes.${i}.z`, s.z)}
             ${campo("Altura (m)", `soportes.${i}.altura`, s.altura)}${campo("Giro (°)", `soportes.${i}.giro`, s.giro || 0, 5)}
-            ${s.tipo === "torre" ? "" : campo(s.tipo === "portico" ? "Ancho del pórtico (m)" : "Barra T (m)", `soportes.${i}.barra`, s.barra)}
+            ${s.tipo === "torre" ? "" : campo(Obj.rotuloBarra(s.tipo) || (s.tipo === "portico" ? "Ancho del pórtico (m)" : "Barra T (m)"), `soportes.${i}.barra`, s.barra)}
             ${campo(s.tipo === "torre" ? "Niveles" : "Posiciones", `soportes.${i}.posiciones`, s.posiciones || 1, 1)}
+            ${Obj.camposEstructura(s, i, campo)}
             <button class="tecla quitar-soporte" data-i="${i}" ${Object.values(esc.montajes).some((m) => m.soporte === s.id) ? "disabled title=\"Tiene luces montadas\"" : ""}>Quitar</button>
           </div></div>`).join("")}
       <div class="campos">
         <button class="tecla" data-agregar="tripode">+ Trípode T</button>
         <button class="tecla" data-agregar="torre">+ Torre</button>
         <button class="tecla" data-agregar="portico">+ Pórtico</button>
+        <button class="tecla" data-agregar="truss" title="Travesaño de truss apoyado en dos torres o colgado">+ Truss recto</button>
+        <button class="tecla" data-agregar="truss_l">+ Truss en L</button>
+        <button class="tecla" data-agregar="aro" title="Aro de truss colgado">+ Aro</button>
+        <button class="tecla" data-agregar="semiaro" title="Medio aro colgado, con la curva hacia el público">+ Semiaro</button>
+        <button class="tecla" data-agregar="techo" title="4 patas y un cuadro de truss arriba, con techo de lona">+ Escenario con techo</button>
       </div>
     </div>
+    ${Obj.panelObjetos(esc, elegido, campo, escapar)}
     <div class="grupo-armado">
       <h3>Luces</h3>
       ${patch.map((e, k) => {
@@ -1159,10 +1183,15 @@ function pintarArmado() {
     while (esc.soportes.some((s) => s.id === `${tipo}${n}`)) n++;
     const x = Math.max(-esc.lugar.ancho / 2 + 0.5, Math.min(esc.lugar.ancho / 2 - 0.5, (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 1.6));
     const z = -esc.lugar.fondo / 2 + 2;
-    const nuevo = tipo === "torre" ? { nombre: `Torre ${n}`, altura: 3.0, barra: 0, posiciones: 4 }
+    const nuevo = Obj.nuevaEstructura(tipo, n) || (tipo === "torre" ? { nombre: `Torre ${n}`, altura: 3.0, barra: 0, posiciones: 4 }
       : tipo === "portico" ? { nombre: `Pórtico ${n}`, altura: 3.0, barra: 4.0, posiciones: 8 }
-      : { nombre: `Trípode ${n}`, altura: 2.0, barra: 1.2, posiciones: 4 };
-    esc.soportes.push({ id: `${tipo}${n}`, tipo, x: tipo === "portico" ? 0 : x, z, giro: 0, ...nuevo });
+      : { nombre: `Trípode ${n}`, altura: 2.0, barra: 1.2, posiciones: 4 });
+    // las estructuras grandes de truss arrancan centradas (el aro, sobre la pista)
+    const centrada = tipo === "portico" || Obj.TIPOS_TRUSS.includes(tipo);
+    const zNueva = tipo === "aro" ? Math.min(esc.lugar.fondo / 2 - 2.5, 1) : tipo === "techo" ? -esc.lugar.fondo / 2 + (nuevo.brazo || 3) / 2 + 0.4 : z;
+    nuevo.altura = Math.min(nuevo.altura, esc.lugar.alto - 0.4);
+    esc.soportes.push({ id: `${tipo}${n}`, tipo, x: centrada ? 0 : x, z: zNueva, giro: 0, ...nuevo });
+    elegido = `${tipo}${n}`;
     reconstruir(); pintarArmado(); guardarPronto();
   });
   $("armado-contenido").querySelectorAll("[data-forma]").forEach((b) => b.onclick = () => {
@@ -1192,6 +1221,7 @@ function pintarArmado() {
     reconstruir(); pintarArmado(); guardarPronto();
   });
   $("armado-contenido").querySelectorAll("[data-acomodar]").forEach((b) => b.onclick = () => acomodar(b.dataset.acomodar));
+  Obj.enlazarObjetos($("armado-contenido"), esc, (id) => { elegido = id; reconstruir(); pintarArmado(); guardarPronto(); });
   // tocar la ficha de una estructura la elige en el 3D
   $("armado-contenido").querySelectorAll(".item[data-soporte]").forEach((el) => el.addEventListener("pointerdown", (ev) => {
     if (ev.target.closest("input, select, button")) return;
@@ -1217,7 +1247,8 @@ function recalcularDesplazamientos() {
       m.desplazamiento = 0;
       m.altura = s.altura * (m.posicion - 0.5) / n + 0.15;
     } else {
-      m.desplazamiento = n === 1 || !s.barra ? 0 : -s.barra / 2 + s.barra * (m.posicion - 0.5) / n;
+      // recto: sobre la barra; L, aros y techo: también corrida hacia el público y con su giro
+      [m.desplazamiento, m.desplazamiento_z, m.giro_posicion] = Obj.puntoMontaje(s, m.posicion);
       m.altura = s.altura;
     }
   }
@@ -1346,7 +1377,7 @@ document.addEventListener("keydown", (ev) => {
   const s = buscarElemento(elegido);
   if (!s) return;
   const esModulo = esc.tarimas.includes(s);
-  const lista = esModulo ? esc.tarimas : esc.soportes;
+  const lista = esModulo ? esc.tarimas : (esc.objetos || []).includes(s) ? esc.objetos : esc.soportes;
   const { ancho, fondo } = esc.lugar;
   const paso = ev.shiftKey ? 1 : 0.1;
   const limitar = () => {
@@ -1365,7 +1396,7 @@ document.addEventListener("keydown", (ev) => {
     let n = lista.length + 1;
     while (buscarElemento(`${prefijo}${n}`)) n++;
     // los módulos se duplican pegados al costado (como tarimas que se juntan)
-    const corrimiento = esModulo ? s.ancho : 1.2;
+    const corrimiento = esModulo ? s.ancho : lista === esc.objetos ? Math.max(1.2, (s.ancho || 1.6) + 1) : 1.2;
     const copia = { ...structuredClone(s), id: `${prefijo}${n}`, nombre: esModulo ? `Módulo ${n}` : `${s.nombre} (copia)`, x: s.x + corrimiento };
     lista.push(copia);
     elegido = copia.id;
@@ -1474,6 +1505,15 @@ document.querySelectorAll("#modo-3d [data-modo]").forEach((b) => b.onclick = () 
   aplicarModoVista();
 });
 aplicarModoVista();                                     // marca el botón aunque el 3D no esté abierto
+// calidad (2026-12-18): sombras, segmentos, rayos del láser y resolución; se rearma al toque
+document.querySelectorAll("#calidad-3d [data-calidad]").forEach((b) => b.onclick = () => {
+  Obj.ponerCalidad(b.dataset.calidad);
+  if (!iniciado) return;
+  reconstruir();
+  if (renderer.getContextAttributes().antialias !== Obj.calidad().antialias) {
+    C.avisar?.("Calidad cambiada; el suavizado de bordes se aplica la próxima vez que abras la consola");
+  }
+});
 $("ventana-3d").onclick = () => window.open("/#solo-3d", "controldmx-3d", "width=1280,height=760");
 
 activo = C.estado.vista === "escenario";

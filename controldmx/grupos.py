@@ -27,7 +27,9 @@ def posiciones_x(escenario: dict) -> dict:
         if not s:
             continue
         giro = math.radians(float(s.get("giro", 0) or 0))
-        salida[str(numero)] = round(float(s.get("x", 0)) + float(m.get("desplazamiento", 0)) * math.cos(giro), 4)
+        # en estructuras que no son rectas (L, aros, techo) la luz también está corrida hacia el público
+        salida[str(numero)] = round(float(s.get("x", 0)) + float(m.get("desplazamiento", 0)) * math.cos(giro)
+                                    + float(m.get("desplazamiento_z", 0) or 0) * math.sin(giro), 4)
     return salida
 
 
