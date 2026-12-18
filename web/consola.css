@@ -588,7 +588,7 @@ kbd {
 .cx-actual span:not(.led) { color: var(--tenue); font-size: 13px; }
 .cx-radio { margin-left: auto; text-align: right; max-width: 52%; display: flex; flex-direction: column; gap: 2px; }
 .cx-radio b { display: inline; font-size: 13px; color: var(--tinta); }
-.cx-salidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cx-salidas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cx-salida {
   display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; cursor: pointer;
   border-radius: 9px; border: 1px solid var(--linea-2); background: var(--chasis-2); color: var(--tinta); font: inherit;
@@ -603,7 +603,8 @@ kbd {
 }
 .cx-puertos-elegir .apagado { opacity: .4; }
 .cx-puertos-elegir .tecla { height: 36px; padding: 0 22px; }
-.cx-aviso { padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+.cx-aviso { padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+  background: rgba(255,190,80,.06); border: 1px solid var(--linea-2); }
 .cx-aviso ol { margin: 6px 0; padding-left: 22px; }
 .cx-aviso.bien { background: rgba(53,208,127,.08); border: 1px solid rgba(53,208,127,.35); }
 .cx-aviso.mal { background: rgba(255,75,75,.08); border: 1px solid rgba(255,75,75,.4); }

@@ -5,6 +5,10 @@ Salidas DMX intercambiables.
   con reconexión automática y medición de tramas por segundo reales.
 - SalidaEnttecPro: interfaz USB-DMX por cable con protocolo Enttec DMX USB Pro
   (la recomendada para eventos: no depende de la radio).
+- SalidaOpenDmx: cable USB-DMX sin microcontrolador (Enttec Open DMX USB y clones con
+  FTDI FT232R): la PC arma la señal DMX entera (BREAK, MAB y 513 bytes a 250000 baudios).
+- SalidaUdmx: interfaz uDMX (Anyma y clones, USB 16C0:05DC) por transferencias de control
+  USB; necesita pyusb + libusb (opcionales) y el driver WinUSB/libusb-win32 (Zadig).
 - SalidaNula: no manda nada (para programar mirando sólo el 3D).
 - SalidaArtNet / SalidaSacn: un universo por la red (Art-Net o sACN E1.31); se pueden
   sumar a la principal con SalidaMultiple, una por cada universo de la consola.
@@ -160,7 +164,8 @@ class SalidaEnttecPro(Salida):
                     self._serie = self._abrir_puerto(self.puerto)
                     self.confirmada_pro = self._preguntar_parametros()
                     self.error = None if self.confirmada_pro else (
-                        "La interfaz no contestó como Enttec DMX USB Pro: puede ser tipo Open DMX (no sirve)")
+                        "La interfaz no contestó como Enttec DMX USB Pro: puede ser una Open DMX "
+                        "(sin microcontrolador); probá eligiendo «Open DMX USB» en Conexión")
                     self._ultima = None
                     registro.info("USB-DMX Pro conectada en %s (contestó como Pro: %s)", self.puerto, self.confirmada_pro)
                 except Exception as exc:
@@ -203,6 +208,369 @@ def buscar_usb_dmx() -> list[str]:
     except ImportError:
         return []
     return [p.device for p in list_ports.comports() if p.vid == 0x0403]
+
+
+def _esperar_exacto(segundos: float) -> None:
+    """Espera corta con precisión de microsegundos (time.sleep en Windows no baja de ~1 ms)."""
+    fin = time.perf_counter() + segundos
+    while time.perf_counter() < fin:
+        pass
+
+
+def _abrir_serie_open_dmx(puerto: str):
+    import serial
+    # DMX512: 250000 baudios, 8 bits, sin paridad, 2 bits de parada (8N2).
+    return serial.Serial(puerto, 250000, bytesize=serial.EIGHTBITS, parity=serial.PARITY_NONE,
+                         stopbits=serial.STOPBITS_TWO, timeout=0, write_timeout=1)
+
+
+class SalidaOpenDmx(Salida):
+    """Cable USB-DMX sin microcontrolador: Enttec Open DMX USB y clones con FTDI FT232R.
+
+    El chip sólo convierte USB a serie, así que la PC tiene que generar la señal DMX
+    completa y repetirla todo el tiempo (si se deja de mandar, muchas luces se apagan):
+        BREAK (línea en 0, ~176 µs) · MAB (línea en 1, ~16 µs) ·
+        código de inicio 0x00 + 512 canales, a 250000 baudios 8N2 (44 µs por byte).
+    Una trama completa tarda 513 × 11 bits / 250000 = 22,6 ms: no se arranca el BREAK
+    siguiente hasta que la anterior terminó de salir, por eso el tope es 40 por segundo.
+
+    Depende de la PC: si Windows o el programa se traban, la señal se corta o se demora
+    y las luces pueden parpadear. Para eventos conviene una interfaz con microcontrolador
+    (Enttec Pro y compatibles).
+
+    No se distingue de una Enttec Pro por el USB (las dos son FTDI 0403:6001): esta salida
+    se usa sólo si se la elige en Conexión; «Automática» sigue suponiendo Enttec Pro.
+    """
+
+    BAUDIOS = 250000
+    BREAK = 0.000176
+    MAB = 0.000016
+    DURACION_TRAMA = (1 + CANALES) * 11 / BAUDIOS      # 22,6 ms
+    TASA_TOPE = 40
+    TASA_INICIAL = 30
+    ESPERA_RECONEXION = 2.0
+
+    def __init__(self, puerto: Optional[str], fuente: Fuente, tasa: int = TASA_INICIAL,
+                 abrir_puerto: Optional[Callable] = None, buscar: Optional[Callable[[], list]] = None,
+                 esperar: Callable[[float], None] = _esperar_exacto):
+        """``puerto`` None = el primer FTDI enchufado (se busca de nuevo en cada reintento)."""
+        self.puerto_fijo = puerto
+        self.puerto = puerto
+        self._fuente = fuente
+        self._abrir_puerto = abrir_puerto or _abrir_serie_open_dmx
+        self._buscar = buscar or buscar_usb_dmx
+        self._esperar = esperar
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+        self._serie = None
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self._envios = deque(maxlen=400)
+        self.tramas_enviadas = 0
+        self.cortes = 0
+        self.error: Optional[str] = None
+
+    @property
+    def nombre(self) -> str:
+        return f"Open DMX USB {self.puerto}" if self.puerto else "Open DMX USB (buscando la interfaz)"
+
+    @staticmethod
+    def trama(universo: bytes) -> bytes:
+        """Lo que sale después del BREAK y el MAB: código de inicio 0 + 512 canales."""
+        return b"\x00" + bytes(universo[:CANALES]).ljust(CANALES, b"\x00")
+
+    def mandar_trama(self, serie, universo: bytes) -> None:
+        """Una trama DMX completa: BREAK, MAB y los 513 bytes."""
+        serie.break_condition = True
+        self._esperar(self.BREAK)
+        serie.break_condition = False
+        self._esperar(self.MAB)
+        serie.write(self.trama(universo))
+
+    def poner_tasa(self, tasa: int) -> None:
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name="salida-opendmx", daemon=True)
+        self._hilo.start()
+
+    def cerrar(self) -> None:
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=3)
+            self._hilo = None
+        if self._serie is not None:
+            try:
+                self.mandar_trama(self._serie, bytes(CANALES))     # luces apagadas
+                time.sleep(self.DURACION_TRAMA + 0.005)             # que termine de salir
+            except Exception:
+                pass
+            self._cerrar()
+
+    def estado(self) -> dict:
+        ahora = time.perf_counter()
+        recientes = [t for t in list(self._envios) if ahora - t <= 2.0]
+        tps = (len(recientes) - 1) / (recientes[-1] - recientes[0]) if len(recientes) >= 2 else 0.0
+        return {"nombre": self.nombre, "conectada": self._serie is not None, "tramas_s": round(tps, 1),
+                "tasa": self.tasa, "tasa_actual": self.tasa, "cortes": self.cortes, "atorones": 0,
+                "recibidos": 0, "error": self.error, "tramas_enviadas": self.tramas_enviadas,
+                "tasas": [20, 30, 40]}
+
+    def _cerrar(self) -> None:
+        try:
+            self._serie.break_condition = False
+        except Exception:
+            pass
+        try:
+            self._serie.close()
+        except Exception:
+            pass
+        self._serie = None
+
+    def _conectar(self) -> bool:
+        puerto = self.puerto_fijo
+        if puerto is None:
+            encontrados = self._buscar()
+            if not encontrados:
+                self.error = ("No hay ninguna interfaz Open DMX enchufada (chip FTDI): "
+                              "enchufala y se conecta sola")
+                return False
+            puerto = encontrados[0]
+        self.puerto = puerto
+        try:
+            self._serie = self._abrir_puerto(puerto)
+        except Exception as exc:
+            self.error = f"No se pudo abrir {puerto}: {exc}"
+            return False
+        self.error = None
+        registro.info("Open DMX USB conectada en %s", puerto)
+        return True
+
+    def _bucle(self) -> None:
+        # perf_counter y no monotonic: en Windows monotonic salta de a 15,6 ms y no alcanza
+        # para respetar los 22,6 ms de cada trama.
+        reloj = time.perf_counter
+        proximo = reloj()
+        while self._activa:
+            if self._serie is None and not self._conectar():
+                time.sleep(self.ESPERA_RECONEXION)
+                proximo = reloj()
+                continue
+            try:
+                self.mandar_trama(self._serie, bytes(self._fuente()))
+            except Exception as exc:
+                self.cortes += 1
+                self.error = f"Se desconectó la interfaz Open DMX: {exc}"
+                registro.error("Open DMX USB: corte n.º %d: %s", self.cortes, exc)
+                self._cerrar()
+                continue
+            ahora = reloj()
+            self.tramas_enviadas += 1
+            self._envios.append(ahora)
+            # El BREAK siguiente no puede pisar la trama que todavía está saliendo.
+            listo = ahora + self.DURACION_TRAMA + 0.001
+            proximo = max(proximo + 1.0 / self.tasa, listo)
+            espera = proximo - reloj()
+            if espera > 0.002:
+                time.sleep(espera - 0.001)
+            _esperar_exacto(proximo - reloj())      # el último milisegundo, exacto
+            if reloj() - proximo > 0.05:            # la PC se trabó: no acumular atraso
+                proximo = reloj()
+
+
+# uDMX (www.anyma.ch y clones): ATmega con V-USB; la PID es la compartida de obdev, que
+# también usan otros aparatos (p. ej. el programador USBasp): se mira el nombre si se puede.
+VID_UDMX, PID_UDMX = 0x16C0, 0x05DC
+UDMX_CLONES = ((0x03EB, 0x8888),)          # clon «AVLDIY D512» (lo acepta QLC+)
+UDMX_TIPO_PEDIDO = 0x40                     # vendor · dispositivo · de la PC al aparato
+UDMX_SET_CHANNEL_RANGE = 2                  # cmd_SetChannelRange: wValue = cantidad, wIndex = primer canal (0)
+
+AYUDA_PYUSB = ("Para usar el uDMX falta pyusb: instalá «pip install pyusb libusb-package» en el "
+               ".venv de la consola y, en Windows, poné el driver WinUSB (o libusb-win32) al uDMX con Zadig")
+AYUDA_LIBUSB = ("pyusb no encuentra libusb: instalá «pip install libusb-package» en el .venv de la "
+                "consola y poné el driver WinUSB (o libusb-win32) al uDMX con Zadig")
+AYUDA_DRIVER = ("¿tiene puesto el driver WinUSB o libusb-win32? En Windows se pone una sola vez con "
+                "Zadig (zadig.akeo.ie: Options › List All Devices › uDMX › WinUSB › Install Driver)")
+
+
+class ErrorUdmx(Exception):
+    """Algo impide usar el uDMX; el texto explica qué hacer."""
+
+
+def _backend_usb():
+    """El libusb que trae el paquete «libusb-package», si está; si no, el que encuentre pyusb."""
+    try:
+        import libusb_package
+        return libusb_package.get_libusb1_backend()
+    except Exception:
+        return None
+
+
+def _texto_usb(dispositivo, campo: str) -> str:
+    try:
+        return str(getattr(dispositivo, campo) or "")
+    except Exception:          # sin driver o sin permiso no se pueden leer los textos
+        return ""
+
+
+def buscar_udmx():
+    """El primer uDMX enchufado (objeto de pyusb). ErrorUdmx con la explicación si no se puede."""
+    try:
+        import usb.core
+    except ImportError:
+        raise ErrorUdmx(AYUDA_PYUSB) from None
+    backend = _backend_usb()
+    candidatos = []
+    try:
+        for vid, pid in ((VID_UDMX, PID_UDMX), *UDMX_CLONES):
+            candidatos += list(usb.core.find(find_all=True, idVendor=vid, idProduct=pid, backend=backend))
+    except usb.core.NoBackendError:
+        raise ErrorUdmx(AYUDA_LIBUSB) from None
+    for d in candidatos:
+        producto = _texto_usb(d, "product")
+        if d.idVendor == VID_UDMX and producto and "udmx" not in producto.lower():
+            continue           # otro aparato con la PID compartida (p. ej. USBasp)
+        return d
+    raise ErrorUdmx("No hay ningún uDMX enchufado: enchufalo y se conecta solo")
+
+
+class SalidaUdmx(Salida):
+    """Interfaz uDMX (Anyma, Lixada y clones): tiene microcontrolador, genera sola la
+    señal DMX y repite el último universo. La PC le pasa los valores con una transferencia
+    de control USB «vendor» (cmd_SetChannelRange, el mismo pedido que usa QLC+):
+        bmRequestType 0x40 · bRequest 2 · wValue = 512 (cantidad) · wIndex = 0 (primer canal)
+        · datos = los 512 valores
+    Manda cuando cambia algo y una vez por segundo por las dudas, como la Enttec Pro.
+
+    Necesita pyusb y un libusb (opcionales: «pip install pyusb libusb-package») y, en
+    Windows, el driver WinUSB o libusb-win32 puesto con Zadig. Si falta algo, la salida
+    queda sin conectar con el aviso de qué instalar y la consola sigue andando.
+    """
+
+    TASA_TOPE = 40
+    TASA_INICIAL = 30
+    MANTENER = 1.0
+    ESPERA_RECONEXION = 2.0
+    TIEMPO_LIMITE_MS = 500
+
+    def __init__(self, fuente: Fuente, tasa: int = TASA_INICIAL, buscar: Optional[Callable] = None,
+                 soltar: Optional[Callable] = None):
+        self._fuente = fuente
+        self._buscar = buscar or buscar_udmx
+        self._soltar = soltar or _soltar_usb
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+        self.nombre = "uDMX USB"
+        self._dispositivo = None
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self._envios = deque(maxlen=400)
+        self._ultima: Optional[bytes] = None
+        self._ultimo_envio = 0.0
+        self.tramas_enviadas = 0
+        self.cortes = 0
+        self.error: Optional[str] = None
+
+    @staticmethod
+    def comando(universo: bytes) -> tuple:
+        """Argumentos de ctrl_transfer para mandar los 512 canales desde el primero."""
+        datos = bytes(universo[:CANALES]).ljust(CANALES, b"\x00")
+        return (UDMX_TIPO_PEDIDO, UDMX_SET_CHANNEL_RANGE, len(datos), 0, datos)
+
+    def _mandar(self, universo: bytes) -> None:
+        self._dispositivo.ctrl_transfer(*self.comando(universo), timeout=self.TIEMPO_LIMITE_MS)
+
+    def poner_tasa(self, tasa: int) -> None:
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name="salida-udmx", daemon=True)
+        self._hilo.start()
+
+    def cerrar(self) -> None:
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=3)
+            self._hilo = None
+        if self._dispositivo is not None:
+            try:
+                self._mandar(bytes(CANALES))        # luces apagadas
+            except Exception:
+                pass
+            self._cerrar()
+
+    def estado(self) -> dict:
+        ahora = time.monotonic()
+        recientes = [t for t in list(self._envios) if ahora - t <= 2.0]
+        tps = (len(recientes) - 1) / (recientes[-1] - recientes[0]) if len(recientes) >= 2 else 0.0
+        return {"nombre": self.nombre, "conectada": self._dispositivo is not None, "tramas_s": round(tps, 1),
+                "tasa": self.tasa, "tasa_actual": self.tasa, "cortes": self.cortes, "atorones": 0,
+                "recibidos": 0, "error": self.error, "tramas_enviadas": self.tramas_enviadas,
+                "tasas": [20, 30, 40]}
+
+    def _cerrar(self) -> None:
+        try:
+            self._soltar(self._dispositivo)
+        except Exception:
+            pass
+        self._dispositivo = None
+
+    def _conectar(self) -> bool:
+        try:
+            self._dispositivo = self._buscar()
+        except ErrorUdmx as exc:
+            self.error = str(exc)
+            return False
+        except Exception as exc:
+            self.error = f"No se pudo buscar el uDMX: {exc}"
+            return False
+        self._ultima = None
+        self.error = None
+        registro.info("uDMX conectado")
+        return True
+
+    def _bucle(self) -> None:
+        proximo = time.monotonic()
+        while self._activa:
+            if self._dispositivo is None and not self._conectar():
+                time.sleep(self.ESPERA_RECONEXION)
+                proximo = time.monotonic()
+                continue
+            universo = bytes(self._fuente())
+            ahora = time.monotonic()
+            if universo != self._ultima or ahora - self._ultimo_envio >= self.MANTENER:
+                try:
+                    self._mandar(universo)
+                except Exception as exc:
+                    self.cortes += 1
+                    texto = str(exc)
+                    # sin el driver de Zadig, libusb contesta «not supported» / «access denied»
+                    pista = AYUDA_DRIVER if any(p in texto.lower() for p in
+                                                ("not supported", "access", "unimplemented", "entity not found")) else ""
+                    self.error = f"El uDMX no aceptó los datos: {texto}" + (f". {pista}" if pista else "")
+                    registro.error("uDMX: corte n.º %d: %s", self.cortes, exc)
+                    self._cerrar()
+                    time.sleep(self.ESPERA_RECONEXION)
+                    continue
+                self._ultima = universo
+                self._ultimo_envio = time.monotonic()
+                self.tramas_enviadas += 1
+                self._envios.append(self._ultimo_envio)
+            proximo += 1.0 / self.tasa
+            espera = proximo - time.monotonic()
+            if espera > 0:
+                time.sleep(espera)
+            else:
+                proximo = time.monotonic()
+
+
+def _soltar_usb(dispositivo) -> None:
+    import usb.util
+    usb.util.dispose_resources(dispositivo)
 
 
 class SalidaAutomatica(Salida):
@@ -767,11 +1135,13 @@ class SalidaBluetooth(Salida):
 # ------------------------------------------------------------- configuración
 
 # Qué salida usar, guardada en config.json (se elige en la pantalla, botón Conexión).
-#   salida:     auto (USB-DMX Pro si está, si no Bluetooth) · bluetooth · usb · ninguna
+#   salida:     auto (USB-DMX Pro si está, si no Bluetooth) · bluetooth · usb (Enttec Pro) ·
+#               opendmx (Open DMX USB, FTDI sin microcontrolador) · udmx (uDMX por USB) · ninguna
 #   puerto_bt:  "auto" (el COM de la interfaz RY-…, se busca solo) o un COM fijo
-#   puerto_usb: "auto" (el primer FTDI) o un COM fijo
+#   puerto_usb: "auto" (el primer FTDI) o un COM fijo; lo usan «usb» y «opendmx»
+#               (el uDMX no tiene puerto COM: se busca por USB)
 CONFIG_POR_DEFECTO = {"salida": "auto", "puerto_bt": "auto", "puerto_usb": "auto", "tasa": 8}
-SALIDAS = ("auto", "bluetooth", "usb", "ninguna")
+SALIDAS = ("auto", "bluetooth", "usb", "opendmx", "udmx", "ninguna")
 
 # Salidas de red por universo de la consola (opcional, en config.json):
 #   "universos": {"2": {"artnet": true, "artnet_ip": "192.168.1.50", "artnet_universo": 1,
@@ -877,7 +1247,13 @@ def _crear_principal(cfg: dict, fuente: Fuente) -> Salida:
         return SalidaNula()
     if cfg["salida"] == "bluetooth":
         return SalidaBluetooth(fijo_bt, fuente, cfg["tasa"], resolver=resolver)
-    buscar = (lambda: [cfg["puerto_usb"]]) if cfg["puerto_usb"] != "auto" else None
+    fijo_usb = None if cfg["puerto_usb"] == "auto" else cfg["puerto_usb"]
+    # Open DMX y uDMX no fallan si el aparato no está: quedan reintentando solas.
+    if cfg["salida"] == "opendmx":
+        return SalidaOpenDmx(fijo_usb, fuente)
+    if cfg["salida"] == "udmx":
+        return SalidaUdmx(fuente)
+    buscar = (lambda: [fijo_usb]) if fijo_usb else None
     if cfg["salida"] == "usb":
         usb = (buscar or buscar_usb_dmx)()
         if not usb:
