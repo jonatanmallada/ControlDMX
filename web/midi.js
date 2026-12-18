@@ -77,7 +77,7 @@ function destinos() {
   lista.push(["gran_master", "Gran master"], ["blackout", "Blackout"], ["tap", "TAP (tempo)"],
              ["bpm_auto", "BPM automático"], ["velocidad", "Velocidad de escenas"], ["siguiente", "Cola: siguiente"],
              ["cola_play", "Cola: reproducir"], ["cola_stop", "Cola: parar"], ["quitar_escena", "Quitar escena"],
-             ["soltar_programador", "Soltar programador"]);
+             ["soltar_programador", "Soltar programador"], ["cue_go", "Cues: GO"], ["cue_atras", "Cues: atrás"]);
   for (const n of escenasOrdenadas()) lista.push([`escena:${n}`, `Escena: ${n}`]);
   return lista;
 }
@@ -112,6 +112,8 @@ function ejecutar(destino, valor, apretado) {
     case "cola_stop": return C.enviar({ tipo: "cola_detener" });
     case "quitar_escena": return C.enviar({ tipo: "escena_detener" });
     case "soltar_programador": return C.enviar({ tipo: "prog_limpiar" });
+    case "cue_go": return C.enviar({ tipo: "cue_go" });
+    case "cue_atras": return C.enviar({ tipo: "cue_atras" });
     case "escena": return C.enviar({ tipo: "escena_activar", nombre: arg });
   }
 }

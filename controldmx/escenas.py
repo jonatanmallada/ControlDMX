@@ -684,6 +684,8 @@ class Reproductor:
         self._anterior: Optional[Escena] = None
         self._fundido_inicio = 0.0
         self.fundido = 2.0
+        self._tiempos = (None, None)        # (entrada, salida) del último cambio; None = fundido general
+        self._desde_negro = False
         # Reloj de tiempos (golpes): continuo aunque cambien el BPM o la velocidad, y
         # ajustable en fase con los golpes que detecta el BPM automático.
         self._inicio = reloj()
@@ -830,7 +832,9 @@ class Reproductor:
 
     # ------------------------------------------------------------ escenas
 
-    def activar(self, nombre: str) -> None:
+    def activar(self, nombre: str, entrada: Optional[float] = None, salida: Optional[float] = None) -> None:
+        """«entrada» / «salida»: tiempos propios de la lista de cues (pedido 2026-12-18): lo que
+        sube tarda «entrada» y lo que baja tarda «salida». Sin ellos se usa el fundido general."""
         escena = self._buscar(nombre)
         if escena is None:
             raise ValueError(f"no existe la escena «{nombre}»")
@@ -839,12 +843,17 @@ class Reproductor:
             self.activa = escena
             self._fundido_inicio = self._reloj()
             self._activada_en = self._fundido_inicio
+            self._tiempos = (entrada, salida)
+            # una cue entra desde negro aunque no hubiera escena antes (si no, aparece de golpe)
+            self._desde_negro = entrada is not None
 
-    def detener(self) -> None:
+    def detener(self, entrada: Optional[float] = None, salida: Optional[float] = None) -> None:
         with self._candado:
             self._anterior = self.activa
             self.activa = None
             self._fundido_inicio = self._reloj()
+            self._tiempos = (entrada, salida)
+            self._desde_negro = False
 
     def tocar_tempo(self) -> float:
         """Tap tempo: el promedio de los últimos toques fija el BPM."""
@@ -883,15 +892,22 @@ class Reproductor:
         t = ahora - self._inicio
         equipos = self._patch()
         nueva = self._universo(activa, t, equipos)
-        f = min(1.0, (ahora - inicio) / self.fundido) if self.fundido > 0 else 1.0
-        if f >= 1.0 or anterior is None:
-            if f >= 1.0:
+        entrada, salida = (self.fundido if x is None else x for x in self._tiempos)
+        sube = min(1.0, (ahora - inicio) / entrada) if entrada > 0 else 1.0
+        baja = min(1.0, (ahora - inicio) / salida) if salida > 0 else 1.0
+        terminado = sube >= 1.0 and baja >= 1.0
+        if terminado or (anterior is None and not self._desde_negro):
+            if terminado:
                 with self._candado:
                     self._anterior = None
+                    self._desde_negro = False
             return bytes(nueva) if nueva is not None else None
         vieja = self._universo(anterior, t, equipos) or bytearray(CANALES)
         nueva = nueva or bytearray(CANALES)
-        return bytes(round(a + (b - a) * f) for a, b in zip(vieja, nueva))
+        if sube == baja:
+            return bytes(round(a + (b - a) * sube) for a, b in zip(vieja, nueva))
+        # fundido partido (como en las consolas de teatro): cada canal con su tiempo
+        return bytes(round(a + (b - a) * (sube if b >= a else baja)) for a, b in zip(vieja, nueva))
 
     def estado(self) -> dict:
         restante = None

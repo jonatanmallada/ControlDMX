@@ -23,7 +23,7 @@
   </div>
 
   <nav class="segmentos vistas" id="vistas">
-    <button data-v="escenas">Escenas</button><button data-v="programador">Programador</button><button data-v="canales">Canales</button><button data-v="escenario">Escenario 3D</button><button data-v="patch">Patch</button><button data-v="biblioteca">Biblioteca</button><button data-v="monitor">Monitor</button>
+    <button data-v="escenas">Escenas</button><button data-v="programador">Programador</button><button data-v="canales">Canales</button><button data-v="escenario">Escenario 3D</button><button data-v="patch">Patch</button><button data-v="biblioteca">Biblioteca</button><button data-v="monitor">Monitor</button><button data-v="cues">Cues</button>
   </nav>
 
   <div class="estado clicable" id="estado" role="button" tabindex="0" title="Conexión: elegir la interfaz y el puerto">
@@ -59,12 +59,14 @@
         <dt><kbd>B</kbd></dt><dd>Apagón general (prende / apaga)</dd>
         <dt><kbd>1</kbd> … <kbd>8</kbd></dt><dd>Ejecutores: mantener = flash, o prende / apaga según cómo esté armado</dd>
         <dt><kbd>T</kbd></dt><dd>Marcar el tempo (en Escenas)</dd>
+        <dt><kbd>Espacio</kbd></dt><dd>Cues: GO (pasa a la cue siguiente)</dd>
+        <dt><kbd>Retroceso</kbd></dt><dd>Cues: atrás (vuelve a la cue anterior)</dd>
       </dl>
     </section>
     <section>
       <h3>Pantallas</h3>
       <dl>
-        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>7</kbd></dt><dd>Escenas · Programador · Canales · Escenario 3D · Patch · Biblioteca · Monitor</dd>
+        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>8</kbd></dt><dd>Escenas · Programador · Canales · Escenario 3D · Patch · Biblioteca · Monitor · Cues</dd>
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / siguiente de canales (en Canales)</dd>
         <dt><kbd>?</kbd> o <kbd>F1</kbd></dt><dd>Esta ayuda</dd>
       </dl>
@@ -197,6 +199,37 @@
       <label class="campo">Duración por escena (s)<input type="number" id="cola-duracion" min="5" max="3600" value="60"></label>
       <button class="tecla" id="cola-vaciar">Vaciar cola</button>
     </div>
+  </aside>
+</main>
+
+<main class="cuerpo" id="vista-cues" hidden>
+  <section class="cues-editor">
+    <div class="cues-cabecera">
+      <label class="campo">Lista de cues<select id="cues-lista"></select></label>
+      <label class="campo">Nombre<input id="cues-nombre" placeholder="Ej.: Boda Pérez" maxlength="40"></label>
+      <button class="tecla" id="cues-nueva">+ Nueva lista</button>
+      <button class="tecla" id="cues-renombrar">Renombrar</button>
+      <button class="tecla" id="cues-borrar-lista">Borrar lista</button>
+      <span class="rotulo cues-posicion" id="cues-posicion"></span>
+    </div>
+    <div class="cues-tabla" id="cues-tabla"></div>
+    <div class="cues-pie">
+      <button class="tecla" id="cues-agregar">+ Agregar cue</button>
+      <button class="tecla" id="cues-renumerar" title="Numera las cues 1, 2, 3… en el orden de la lista">Renumerar</button>
+      <p class="ayuda">Ejecutores: tocá el número para que la cue lo <b>prenda</b> (verde), lo <b>apague</b> (rojo) o no lo toque.
+        Lo que la cue no nombra queda como estaba. El GO no toca el programador ni los faders.</p>
+    </div>
+  </section>
+  <aside class="cues-vivo">
+    <div class="cues-vivo-caja actual"><span class="rotulo">En vivo</span><div id="cue-actual"></div></div>
+    <div class="cues-espera" id="cue-espera" hidden><span></span><div class="cola-barra"><div></div></div></div>
+    <div class="cues-vivo-caja proxima"><span class="rotulo">Próxima</span><div id="cue-proxima"></div></div>
+    <button class="tecla cues-go" id="cue-go">GO<small></small></button>
+    <div class="cues-botones">
+      <button class="tecla" id="cue-atras">◀ Atrás</button>
+      <button class="tecla" id="cue-principio" title="Vuelve al principio sin tocar las luces: el próximo GO es la cue 1">⏮ Al principio</button>
+    </div>
+    <p class="ayuda"><kbd>Espacio</kbd> = GO · <kbd>Retroceso</kbd> = Atrás (desde cualquier pantalla). Tocá ▶ en una cue para ir directo.</p>
   </aside>
 </main>
 
@@ -335,6 +368,7 @@
 <script src="/web/midi.js"></script>
 <script src="/web/extras.js"></script>
 <script src="/web/conexion.js"></script>
+<script src="/web/cues.js"></script>
 <script type="importmap">{ "imports": { "three": "/web/vendor/three/three.module.min.js" } }</script>
 <script type="module" src="/web/escenario.js"></script>
 </body>

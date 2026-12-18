@@ -13,6 +13,8 @@ una consola profesional.
   pórticos; las luces simuladas con los mismos valores que salen por DMX. Modo **Show** y **Diseño**.
 - **Biblioteca** de equipos: crear y editar tipos de luz, importar perfiles de QLC+ y Open Fixture
   Library, medir la velocidad real del estrobo.
+- **Cues con GO**: listas de momentos por evento (boda, XV, obra) que en vivo se pasan con
+  la barra espaciadora.
 - **Controlador MIDI** (APC mini, nanoKONTROL2 o «aprender»), **Monitor** DMX, **deshacer**.
 
 ## ¿Con qué interfaces DMX funciona?
@@ -80,6 +82,21 @@ Para probar sin luces: `consola.py --sin-salida`.
 2. **Conexión**: elegí la interfaz.
 3. **Escenario 3D → Armar el lugar**: ubicá estructuras y luces.
 4. **Escenas**: elegí una o armá la cola. Tecla `?`: atajos de teclado.
+
+## Cues: el evento con un solo botón
+
+En la pestaña **Cues** (`Alt`+`8`) armás antes una lista por evento (ej. «Boda Pérez») con sus
+momentos: «1 Recepción», «2 Entrada de los novios», «3 Vals»… Cada cue puede:
+
+- poner una **escena** (automática o propia) o **apagarla** a negro;
+- **prender o apagar ejecutores** (tocá el número: verde prende, rojo apaga, gris no lo toca);
+- cambiar el **BPM**;
+- con **tiempo de entrada** (lo que sube) y **de salida** (lo que baja), una **espera** para que
+  entre sola N segundos después de la anterior y una **nota** para el operador.
+
+En vivo: **GO** o la **barra espaciadora** pasa a la siguiente, **Retroceso** vuelve a la anterior
+y ▶ en una cue salta directo. Lo que la cue no nombra queda como estaba, y el GO nunca toca el
+programador ni los faders. Se puede asignar GO y Atrás a un botón del **controlador MIDI**.
 
 ## ⚠ Láseres
 
