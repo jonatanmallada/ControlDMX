@@ -14,6 +14,8 @@ import math
 from copy import deepcopy
 from typing import Optional
 
+from .logos import ID_LOGO
+
 EJEMPLO = {
     "lugar": {"ancho": 12.0, "fondo": 10.0, "alto": 4.5},
     "tarima": {"ancho": 6.0, "fondo": 3.0, "alto": 0.4},
@@ -58,6 +60,8 @@ SEPARACION_PISO = 0.6
 TIPOS_SOPORTE = ("tripode", "torre", "portico", "truss", "truss_l", "aro", "semiaro", "techo")
 TIPOS_TRUSS = ("truss", "truss_l", "aro", "semiaro", "techo")     # las de arriba, nuevas
 MIRAR = ("afuera", "adentro")
+# techo del escenario de truss (2026-12-18): lona a dos aguas, plano, de arco o sin techo
+CUBIERTAS = ("dos_aguas", "plano", "arco", "sin")
 # Tarimas que no son rectángulos (pedido 2026-12-18): «trapecio» = más angosta adelante (proscenio)
 FORMAS_TARIMA = ("rectangular", "redonda", "semicirculo", "hexagonal", "octogonal", "trapecio")
 
@@ -207,6 +211,16 @@ def _validar_objeto(o: dict, i: int, ancho: float, fondo: float, alto: float) ->
         limpio["patron"] = patron
     if tipo == "publico":
         limpio["cantidad"] = int(_numero(o.get("cantidad", 20), 1, 300, f"{nombre}, cantidad"))
+    if tipo == "sub":
+        # subs apilados (pedido 2026-12-18): a qué altura está la base (arriba de otro sub)
+        limpio["elevacion"] = _numero(o.get("elevacion", 0), 0, alto, f"{nombre}, elevación")
+    if tipo == "pantalla_led":
+        # logo (pedido 2026-12-18): id de la imagen guardada en el show (controldmx/logos.py)
+        logo = str(o.get("logo") or "")
+        if logo and not ID_LOGO.match(logo):
+            raise EscenarioInvalido(f"{nombre}: logo desconocido")
+        limpio["logo"] = logo
+        limpio["logo_fondo"] = bool(o.get("logo_fondo", True))       # colores animados detrás del logo
     return limpio
 
 
@@ -216,6 +230,8 @@ def validar(esc: dict) -> dict:
     limpio = {"lugar": {k: _numero(lugar.get(k), *LIMITES[k], f"Lugar, {k}") for k in LIMITES}}
     # al aire libre (pedido 2026-12-18): sin paredes ni techo en el 3D
     limpio["lugar"]["paredes"] = bool(lugar.get("paredes", True))
+    # techo del lugar (2026-12-18): las luces pegan en él como en el piso; sin paredes no hay techo
+    limpio["lugar"]["techo"] = bool(lugar.get("techo", True))
     ancho, fondo, alto = (limpio["lugar"][k] for k in ("ancho", "fondo", "alto"))
     # Módulos de escenario (pedido 2026-12-18: «puede haber más de un módulo»). Los shows de
     # antes tienen una sola «tarima»: pasa a ser el primer módulo. «tarima» se sigue
@@ -269,6 +285,11 @@ def validar(esc: dict) -> dict:
             soporte["mirar"] = mirar
         if tipo == "truss":
             soporte["patas"] = bool(s.get("patas", False))
+        if tipo == "techo":
+            cubierta = s.get("cubierta", "dos_aguas")
+            if cubierta not in CUBIERTAS:
+                raise EscenarioInvalido(f"{nombre}: techo desconocido «{cubierta}»")
+            soporte["cubierta"] = cubierta
         soportes.append(soporte)
     limpio["soportes"] = soportes
     crudos = esc.get("objetos") or []

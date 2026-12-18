@@ -1079,6 +1079,12 @@ body.solo-3d .barra, body.solo-3d .armado { display: none; }
 body.solo-3d .cuerpo { padding: 0; }
 body.solo-3d .lienzo { border-radius: 0; border: 0; }
 body.solo-3d #ventana-3d { display: none; }
+/* ventana aparte y pantalla completa (2026-12-18): la barra se esconde sola si no se mueve el mouse */
+.escena-barra, .rotulos-3d { transition: opacity .4s; }
+.lienzo.barra-dormida .escena-barra { opacity: 0; pointer-events: none; }
+.lienzo.barra-dormida .escena-barra > * { pointer-events: none; }
+.lienzo.barra-dormida canvas { cursor: none; }
+.lienzo:fullscreen { border-radius: 0; border: 0; }
 
 @media (max-width: 900px) {
   .cuerpo { flex-direction: column; overflow: auto; }

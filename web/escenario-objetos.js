@@ -15,12 +15,18 @@ const rad = THREE.MathUtils.degToRad;
 // Calidad del 3D (pedido 2026-12-18: notebooks lentas). «Básica» saca las sombras, baja la
 // resolución y los segmentos; «Alta» los sube. El suavizado de bordes (antialias) se elige al
 // crear el dibujo: cambia la próxima vez que se abre la consola.
+// «Ultra» (2026-12-18, para tarjetas de video potentes): más focos con sombra, mapas de sombra
+// más finos y suaves; el resplandor y el reflejo del piso los maneja escenario-sala.js.
 const CALIDADES = {
-  basica: { pixelRatio: 1, antialias: false, sombras: false, rayosLaser: 32, segmentos: 20, curva: 40 },
-  alta: { pixelRatio: Math.min(2, window.devicePixelRatio || 1), antialias: true, sombras: true,
-          rayosLaser: 64, segmentos: 40, curva: 96 },
+  basica: { pixelRatio: 1, antialias: false, sombras: false, rayosLaser: 32, segmentos: 20, curva: 40,
+            focosSombra: 0, mapaSombra: 512 },
+  alta: { pixelRatio: Math.min(1.5, window.devicePixelRatio || 1), antialias: true, sombras: true,
+          rayosLaser: 64, segmentos: 40, curva: 96, focosSombra: 4, mapaSombra: 512 },
+  ultra: { pixelRatio: Math.min(2, window.devicePixelRatio || 1), antialias: true, sombras: true,
+           rayosLaser: 96, segmentos: 48, curva: 128, focosSombra: 8, mapaSombra: 1024 },
 };
-let nivel = localStorage.getItem("calidad-3d") === "basica" ? "basica" : "alta";
+export const NIVELES = ["basica", "alta", "ultra"];
+let nivel = CALIDADES[localStorage.getItem("calidad-3d")] ? localStorage.getItem("calidad-3d") : "alta";
 export const nivelCalidad = () => nivel;
 export const calidad = () => CALIDADES[nivel];
 export function ponerCalidad(n) {
@@ -32,7 +38,7 @@ ponerCalidad(nivel);                                    // marca el botón aunqu
 
 let sombrasAntes = null;
 let conSombra = [];                                     // luces con sombra del armado anterior (para liberarlas)
-const MAX_FOCOS_CON_SOMBRA = 4;                         // cada foco con sombra es un dibujo más por cuadro
+// cada foco con sombra es un dibujo más por cuadro: Alta 4, Ultra 8 (calidad().focosSombra)
 
 /**
  * Después de cada armado: resolución, sombras de la sala y de algunos focos, y qué objetos
@@ -48,15 +54,19 @@ export function aplicarCalidad(renderer, mundo, lugar) {
   mundo.traverse((o) => {
     if (o.isSpotLight) {
       if (o.userData.gobo) { gobos++; conSombra.push(o); return; }
-      o.castShadow = q.sombras && focos < MAX_FOCOS_CON_SOMBRA;
-      if (o.castShadow) { focos++; o.shadow.mapSize.set(512, 512); o.shadow.bias = -0.0004; conSombra.push(o); }
+      o.castShadow = q.sombras && focos < q.focosSombra && !o.userData.sinSombra;
+      if (o.castShadow) {
+        focos++; o.shadow.mapSize.set(q.mapaSombra, q.mapaSombra); o.shadow.bias = -0.0004;
+        o.shadow.radius = nivel === "ultra" ? 3 : 1;               // borde de la sombra más suave
+        conSombra.push(o);
+      }
     } else if (o.isDirectionalLight) {
       o.castShadow = q.sombras;
       if (q.sombras) {
         const m = Math.max(lugar.ancho, lugar.fondo) / 2 + 2;
         Object.assign(o.shadow.camera, { left: -m, right: m, top: m, bottom: -m, near: 0.5, far: lugar.alto * 4 + lugar.fondo * 2 });
         o.shadow.camera.updateProjectionMatrix();
-        o.shadow.mapSize.set(1024, 1024);
+        o.shadow.mapSize.set(q.mapaSombra * 2, q.mapaSombra * 2);
         o.shadow.bias = -0.0005;
         conSombra.push(o);
       }
@@ -138,7 +148,12 @@ export const rotuloBarra = (tipo) => ({ truss: "Largo (m)", truss_l: "Largo del 
 export function camposEstructura(s, i, campo) {
   const r = `soportes.${i}`;
   if (s.tipo === "truss_l") return campo("Brazo hacia el público (m)", `${r}.brazo`, s.brazo ?? 2, 0.5);
-  if (s.tipo === "techo") return campo("Fondo (m)", `${r}.brazo`, s.brazo ?? 3, 0.5);
+  if (s.tipo === "techo") {
+    const cub = s.cubierta || "dos_aguas";
+    return campo("Fondo (m)", `${r}.brazo`, s.brazo ?? 3, 0.5) +
+      `<label class="campo">Techo<select data-ruta="${r}.cubierta">${[["dos_aguas", "A dos aguas"], ["plano", "Plano"],
+        ["arco", "De arco"], ["sin", "Sin techo"]].map(([v, n]) => `<option value="${v}" ${cub === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+  }
   if (s.tipo === "aro" || s.tipo === "semiaro") {
     return `<label class="campo">Las luces miran<select data-ruta="${r}.mirar">
       <option value="afuera" ${s.mirar !== "adentro" ? "selected" : ""}>Hacia afuera</option>
@@ -252,15 +267,52 @@ export function armarEstructura(s, g, ayuda) {
     const esquinas = [[-a, -f], [a, -f], [a, f], [-a, f]];
     for (const [x, z] of esquinas) { pata(x, z); g.add(esquina(ayuda, x, y, z)); }
     for (let i = 0; i < 4; i++) g.add(tramo(ayuda, esquinas[i], esquinas[(i + 1) % 4], y));
-    // techo de lona a dos aguas: la cumbrera va de izquierda a derecha
-    const cumbre = arriba + Math.min(1.2, f * 0.45);
-    const lona = new THREE.BufferGeometry();
-    const v = [-a - 0.15, arriba, -f - 0.15, a + 0.15, arriba, -f - 0.15, a + 0.15, cumbre, 0, -a - 0.15, cumbre, 0,
-               -a - 0.15, arriba, f + 0.15, a + 0.15, arriba, f + 0.15];
-    lona.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-    lona.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 2, 4, 2, 3]);
-    lona.computeVertexNormals();
-    g.add(new THREE.Mesh(lona, new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.92, side: THREE.DoubleSide })));
+    // techo (2026-12-18): lona a dos aguas, plano, de arco o sin techo (s.cubierta)
+    const cubierta = s.cubierta || "dos_aguas";
+    const lonaMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.92, side: THREE.DoubleSide });
+    if (cubierta === "dos_aguas") {
+      // la cumbrera va de izquierda a derecha
+      const cumbre = arriba + Math.min(1.2, f * 0.45);
+      const lona = new THREE.BufferGeometry();
+      const v = [-a - 0.15, arriba, -f - 0.15, a + 0.15, arriba, -f - 0.15, a + 0.15, cumbre, 0, -a - 0.15, cumbre, 0,
+                 -a - 0.15, arriba, f + 0.15, a + 0.15, arriba, f + 0.15];
+      lona.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+      lona.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 2, 4, 2, 3]);
+      lona.computeVertexNormals();
+      g.add(new THREE.Mesh(lona, lonaMat));
+      // cumbrera de truss y cabriadas en las puntas (el techo es de truss, no sólo lona)
+      g.add(tramo(ayuda, [-a, 0], [a, 0], cumbre - L / 2 - 0.02));
+      for (const x of [-a, a]) for (const lado of [-1, 1]) {
+        const largo = Math.hypot(f, cumbre - arriba), c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, largo, 8), ayuda.metal);
+        c.position.set(x, (arriba + cumbre) / 2, lado * f / 2); c.rotation.x = -lado * Math.atan2(f, cumbre - arriba); g.add(c);
+      }
+    } else if (cubierta === "plano") {
+      // grilla de truss en el plano de arriba (cada ~2 m) y lona plana encima
+      const pasos = Math.max(1, Math.round(barra / 2));
+      for (let i = 1; i < pasos; i++) { const x = -a + barra * i / pasos; g.add(tramo(ayuda, [x, -f], [x, f], y)); }
+      const lona = new THREE.Mesh(new THREE.PlaneGeometry(barra + 0.3, f * 2 + 0.3), lonaMat);
+      lona.rotation.x = -Math.PI / 2; lona.position.y = arriba + 0.02; g.add(lona);
+    } else if (cubierta === "arco") {
+      // arcos de truss de lado a lado (de izquierda a derecha) y lona curva encima
+      // el eje del arco pasa por las esquinas del cuadro (±a, y) y sube «flecha» en el medio
+      const flecha = Math.min(1.6, barra * 0.22), r = (a * a + flecha * flecha) / (2 * flecha);
+      const ang = Math.asin(Math.min(1, a / r)), cy = y + flecha - r;
+      const n = Math.max(8, Math.round(calidad().curva / 6));
+      for (const z of [-f, 0, f]) {
+        for (let i = 0; i < n; i++) {
+          const a1 = -ang + 2 * ang * i / n, a2 = -ang + 2 * ang * (i + 1) / n;
+          const x1 = r * Math.sin(a1), y1 = cy + r * Math.cos(a1), x2 = r * Math.sin(a2), y2 = cy + r * Math.cos(a2);
+          const seg = new THREE.Group();
+          seg.add(ayuda.truss(Math.hypot(x2 - x1, y2 - y1), "x"));
+          seg.position.set((x1 + x2) / 2, (y1 + y2) / 2, z);
+          seg.rotation.z = Math.atan2(y2 - y1, x2 - x1);
+          g.add(seg);
+        }
+      }
+      const lona = new THREE.CylinderGeometry(r + L / 2 + 0.02, r + L / 2 + 0.02, f * 2 + 0.3, calidad().segmentos, 1, true, -ang, 2 * ang);
+      lona.rotateX(-Math.PI / 2);                    // de pie sobre el eje z: la curva queda arriba
+      const m = new THREE.Mesh(lona, lonaMat); m.position.y = cy; g.add(m);
+    }
     agarre = new THREE.BoxGeometry(barra + 0.6, s.altura + L, f * 2 + 0.6);
   }
   // marcas de las posiciones, del lado hacia donde mira cada luz
@@ -378,20 +430,56 @@ function armarSub(g, o) {
   return { ancho: a, fondo: f, alto: h };
 }
 
+// Logos de las pantallas (2026-12-18): la imagen está guardada en el show y se pide aparte
+// (controldmx/logos.py). Se guarda la textura y su color medio (para la luz que tira al salón).
+const logos = new Map();
+function logo(id) {
+  if (logos.has(id)) return logos.get(id);
+  const l = { textura: null, color: new THREE.Color(0.5, 0.5, 0.5), aspecto: 1, cubre: 0.5 };
+  logos.set(id, l);
+  new THREE.TextureLoader().load(`/escenario/logo/${encodeURIComponent(id)}`, (tex) => {
+    // sin espacio de color: el sombreador de la pantalla escribe los valores tal cual (como el degradado)
+    tex.anisotropy = 4;
+    const img = tex.image;
+    l.aspecto = img.width / Math.max(1, img.height);
+    // color medio de lo que se ve (lo transparente no ilumina)
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data;
+    let r = 0, gg = 0, b = 0, a = 0;
+    for (let i = 0; i < d.length; i += 4) { const k = d[i + 3] / 255; r += d[i] * k; gg += d[i + 1] * k; b += d[i + 2] * k; a += k; }
+    if (a > 0) l.color.setRGB(r / a / 255, gg / a / 255, b / a / 255, THREE.SRGBColorSpace);
+    l.cubre = a / 256;
+    l.textura = tex;
+  }, undefined, () => C.avisar?.("No se pudo cargar el logo de la pantalla LED"));
+  return l;
+}
+
 function materialPantalla() {
   return new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 } },
+    uniforms: { uT: { value: 0 }, uLogo: { value: null }, uHayLogo: { value: 0 }, uFondo: { value: 1 },
+                uEscala: { value: new THREE.Vector2(1, 1) } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    // degradado que cambia despacio, con la grilla de módulos LED apenas marcada
+    // degradado que cambia despacio, con la grilla de módulos LED apenas marcada; con logo,
+    // el logo entero (sin deformar) arriba del degradado oscurecido o de un fondo negro
     fragmentShader: `
-      uniform float uT; varying vec2 vUv;
+      uniform float uT, uHayLogo, uFondo; uniform sampler2D uLogo; uniform vec2 uEscala; varying vec2 vUv;
       vec3 tono(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
       void main() {
         float h = uT * 0.03 + vUv.x * 0.25 + sin(vUv.y * 3.0 + uT * 0.4) * 0.08;
         float brillo = 0.38 + 0.12 * sin(uT * 0.7 + vUv.x * 4.0);
-        vec2 celda = fract(vUv * vec2(16.0, 9.0));
-        float grilla = smoothstep(0.0, 0.04, celda.x) * smoothstep(0.0, 0.04, celda.y);
-        gl_FragColor = vec4(tono(h) * brillo * (0.75 + 0.25 * grilla), 1.0);
+        vec2 celda = fract(vUv * vec2(32.0, 18.0));
+        float grilla = smoothstep(0.0, 0.06, celda.x) * smoothstep(0.0, 0.06, celda.y);
+        vec3 color = tono(h) * brillo;
+        if (uHayLogo > 0.5) {
+          vec2 p = (vUv - 0.5) / uEscala + 0.5;
+          vec4 l = (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) ? vec4(0.0) : texture2D(uLogo, p);
+          // brillo que pasa despacio de izquierda a derecha sobre el logo
+          float pasa = smoothstep(0.12, 0.0, abs(fract(uT * 0.12) * 1.6 - 0.3 - vUv.x - vUv.y * 0.2));
+          color = mix(color * 0.28 * uFondo, l.rgb * (0.95 + 0.35 * pasa), l.a);
+        }
+        gl_FragColor = vec4(color * (0.8 + 0.2 * grilla), 1.0);
       }`,
   });
 }
@@ -411,7 +499,31 @@ function armarPantalla(g, o) {
     const pie = caja(0.06, abajo + 0.2, 0.06, mat(0x2a2c31, 0.4, 0.7)); pie.position.set(x, (abajo + 0.2) / 2, -0.08); g.add(pie);
     const base = caja(0.08, 0.04, 0.7, mat(0x2a2c31, 0.4, 0.7)); base.position.set(x, 0.02, -0.08); g.add(base);
   }
-  animadores.push((t) => { imagen.material.uniforms.uT.value = t; });
+  // la pantalla ilumina un poco el salón (2026-12-18): un foco ancho y suave hacia adelante,
+  // del color que está mostrando (el medio del degradado o el color medio del logo)
+  const luz = new THREE.SpotLight(0xffffff, 0, Math.max(8, a * 4), 1.25, 1, 1.2);
+  luz.position.set(0, abajo + h / 2, 0.15);
+  luz.target.position.set(0, abajo + h / 2 - 0.6, 4);
+  luz.userData.sinSombra = true;
+  g.add(luz, luz.target);
+  const u = imagen.material.uniforms, dibujo = o.logo ? logo(o.logo) : null, tono = new THREE.Color();
+  u.uFondo.value = o.logo_fondo === false ? 0 : 1;
+  animadores.push((t) => {
+    u.uT.value = t;
+    // color medio del degradado: el mismo tono del sombreador en el centro de la pantalla
+    const hue = t * 0.03 + 0.125 + Math.sin(1.5 + t * 0.4) * 0.08;
+    tono.setHSL(((hue % 1) + 1) % 1, 1, 0.5).multiplyScalar(0.38 + 0.12 * Math.sin(t * 0.7 + 2));
+    if (dibujo && dibujo.textura) {
+      u.uLogo.value = dibujo.textura; u.uHayLogo.value = 1;
+      // el logo entra entero: se achica en el lado que sobra
+      const rel = dibujo.aspecto / (a / h);
+      u.uEscala.value.set(rel > 1 ? 0.9 : 0.9 * rel, rel > 1 ? 0.9 / rel : 0.9);
+      const tapa = Math.min(1, dibujo.cubre * u.uEscala.value.x * u.uEscala.value.y);
+      tono.multiplyScalar(0.28 * u.uFondo.value * (1 - tapa)).add(dibujo.color.clone().multiplyScalar(tapa));
+    }
+    luz.color.copy(tono).multiplyScalar(1 / Math.max(0.05, Math.max(tono.r, tono.g, tono.b)));
+    luz.intensity = Math.max(tono.r, tono.g, tono.b) * a * h * 2.2;
+  });
   return { ancho: a + 0.1, fondo: 0.8, alto: abajo + h };
 }
 
@@ -596,7 +708,8 @@ export function armarObjetos(objetos, ctx) {
   const chicos = [], grandes = [];
   for (const o of objetos || []) {
     const g = new THREE.Group();
-    g.position.set(o.x, o.tipo === "line_array" ? 0 : ctx.pisoEn(o.x, o.z), o.z);
+    // los subs apilados van arriba del de abajo («elevacion», escenario-sala.js los apila)
+    g.position.set(o.x, o.tipo === "line_array" ? 0 : ctx.pisoEn(o.x, o.z) + (o.elevacion || 0), o.z);
     g.rotation.y = rad(o.giro || 0);
     g.userData.soporte = o.id;                          // se agarra igual que una estructura
     const hacer = {
@@ -639,6 +752,14 @@ export function panelObjetos(esc, elegido, campo, escapar) {
     if (["pantalla_led", "escalera"].includes(o.tipo)) extra.push(campo(o.tipo === "escalera" ? "Alto a subir (m)" : "Alto (m, 0 = típico)", `${r}.alto`, o.alto || 0, 0.1));
     if (["pantalla_led", "line_array"].includes(o.tipo)) extra.push(campo(o.tipo === "line_array" ? "Altura colgado (m)" : "Altura desde el piso (m)", `${r}.altura`, o.altura || 0, 0.1));
     if (o.tipo === "publico") extra.push(campo("Personas", `${r}.cantidad`, o.cantidad || 20, 1));
+    if (o.tipo === "pantalla_led") {
+      // logo (2026-12-18): se guarda en el show; la pantalla lo muestra y tira su color al salón
+      extra.push(`<button class="tecla subir-logo" data-i="${i}" title="PNG, JPG o WebP; se achica a 1024 px">${o.logo ? "Cambiar logo…" : "Subir logo…"}</button>`);
+      if (o.logo) {
+        extra.push(`<button class="tecla quitar-logo" data-i="${i}">Quitar logo</button>`,
+          `<label class="campo check"><input type="checkbox" data-ruta="${r}.logo_fondo" ${o.logo_fondo !== false ? "checked" : ""}> Colores detrás del logo</label>`);
+      }
+    }
     if (o.tipo === "pista") {
       extra.push(`<label class="campo">Cómo cambia<select data-ruta="${r}.patron">${PATRONES_PISTA.map(([v, n]) =>
         `<option value="${v}" ${(o.patron || "salida") === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>`);
@@ -691,12 +812,55 @@ function lugarNuevo(tipo, esc, cuantos) {
   };
 }
 
+/** Achica la imagen a 1024 px como mucho (PNG si tiene transparencia, si no JPG): el show no se infla. */
+async function achicarLogo(archivo) {
+  const img = await createImageBitmap(archivo);
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(img, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let transparente = false;
+  for (let i = 3; i < d.length; i += 16) if (d[i] < 250) { transparente = true; break; }
+  let blob = await new Promise((ok) => c.toBlob(ok, transparente ? "image/png" : "image/jpeg", 0.9));
+  if (blob.size > 1000 * 1024) blob = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.85));
+  return blob;
+}
+
 /**
  * Botones del panel de objetos. «listo(id)» rearma, repinta y guarda (con ese objeto elegido,
  * o null). Los demás campos los atiende el manejador general de [data-ruta] de escenario.js.
  */
 export function enlazarObjetos(raiz, esc, listo) {
   esc.objetos ||= [];
+  raiz.querySelectorAll(".quitar-logo").forEach((b) => b.onclick = () => {
+    const o = esc.objetos[Number(b.dataset.i)];
+    o.logo = "";
+    listo(o.id);
+  });
+  raiz.querySelectorAll(".subir-logo").forEach((b) => b.onclick = () => {
+    const o = esc.objetos[Number(b.dataset.i)];
+    const entrada = Object.assign(document.createElement("input"), { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif" });
+    entrada.onchange = async () => {
+      const archivo = entrada.files[0];
+      if (!archivo) return;
+      try {
+        b.disabled = true; b.textContent = "Subiendo…";
+        const r = await fetch("/escenario/logo", { method: "POST", body: await achicarLogo(archivo) });
+        const res = await r.json();
+        if (!r.ok) throw new Error(res.error || r.statusText);
+        o.logo = res.id;
+        if (o.logo_fondo === undefined) o.logo_fondo = true;
+        listo(o.id);
+        C.avisar?.(`Logo puesto en «${o.nombre}»`);
+      } catch (err) {
+        C.avisar?.(`No se subió el logo: ${err.message}`);
+        b.disabled = false; b.textContent = "Subir logo…";
+      }
+    };
+    entrada.click();
+  });
   raiz.querySelectorAll(".quitar-objeto").forEach((b) => b.onclick = () => {
     esc.objetos.splice(Number(b.dataset.i), 1);
     listo(null);
