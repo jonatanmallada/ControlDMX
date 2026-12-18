@@ -4,13 +4,15 @@
 - Cambia de escena cada N golpes (8 / 16 / 32), en el borde de la frase del reloj de
   golpes del reproductor, eligiendo de la cola o de una energía (Tranqui / Rápida /
   Bailable, o «según la música») sin repetir seguido.
-- Escucha la energía del audio que manda la pantalla con el BPM automático (nivel
-  0..1 unas cuatro veces por segundo): temas suaves → Tranqui, fuertes → Bailable, y
-  la velocidad de lo que va por tiempo sube o baja un poco en cada cambio.
+- Escucha la energía del audio que manda la pantalla con el BPM automático (RMS unas
+  cuatro veces por segundo) con umbrales adaptativos (controldmx/escucha.py: ganancia
+  automática, piso de ruido, silencio, subida y drop relativos a la canción): temas
+  suaves → Tranqui, fuertes → Bailable, con histéresis y un mínimo de tiempo por energía
+  para no cambiar de más; la velocidad de lo que va por tiempo sube o baja un poco.
 - Reposo en silencio: sin música por X segundos pasa a un blanco cálido tenue; cuando
   vuelve la música, vuelve a una escena.
-- Latigazos: en las subidas fuertes de energía (drops) un golpe corto de blanco con
-  estrobo (post-proceso del motor, sin tocar posiciones).
+- Latigazos: en los drops un golpe corto de blanco con estrobo (post-proceso del motor,
+  sin tocar posiciones), y la escena cambia ahí mismo en vez de esperar el fin de la frase.
 - Género de la noche: acota el BPM esperado (corrige el error de octava del detector)
   y sugiere una energía.
 """
@@ -22,6 +24,7 @@ from collections import deque
 from typing import Callable, Optional
 
 from .escenas import ENERGIAS, Aspecto, EscenaPropia, _en_rango, _rango, escribir_equipo
+from .escucha import Escucha
 from .luz import dmx_para_hz, hz_de_intensidad
 from .protocolo import CANALES
 
@@ -44,10 +47,12 @@ NOMBRE_GENERO = {"": "Sin género", "cumbia": "Cumbia", "cuarteto": "Cuarteto", 
 PUNTAJE_ENERGIA = {"Tranqui": 0.2, "Rápida": 0.5, "Bailable": 0.85}
 
 AUDIO_VIGENTE = 3.0          # s: si no llega energía en este tiempo, no hay micrófono
-VENTANA_TEMA = 20.0          # s: promedio de energía del tema
-UMBRAL_SILENCIO = 0.015      # nivel absoluto por debajo del cual es silencio
 LATIGAZO = 0.4               # s que dura el latigazo
-ENTRE_LATIGAZOS = 8.0        # s mínimos entre un latigazo y el siguiente
+# energía de la música → energía de escena, con histéresis y tiempo mínimo en cada una
+LIMITES_CLASE = (("Tranqui", None, 0.40), ("Rápida", 0.40, 0.65), ("Bailable", 0.65, None))
+HISTERESIS_CLASE = 0.05
+CLASE_MINIMA = 20.0          # s que se queda en una energía antes de poder cambiar
+DROP_MINIMO_ENTRE_CAMBIOS = 2.0   # s: un drop no cambia la escena si recién cambió
 NOMBRE_REPOSO = "Reposo (sin música)"
 COLOR_REPOSO = (1.0, 0.72, 0.42)     # blanco cálido
 NIVEL_REPOSO = 0.22
@@ -79,17 +84,18 @@ class AlRitmo:
         self.reposo = True
         self.reposo_segundos = 10.0
         self.latigazos = True
+        self.sensibilidad = 0.5
         # estado
-        self._niveles: deque = deque()     # (hora, nivel) de los últimos VENTANA_TEMA s
-        self._pico = 0.05
-        self._pico_hora = None
+        self.escucha = Escucha(self.sensibilidad)
         self._ultimo_mensaje = None
-        self._silencio_desde = None
         self.en_reposo = False
         self._bloque = None
         self._recientes: deque = deque(maxlen=6)
         self._latigazo_hasta = 0.0
-        self._ultimo_latigazo = -1e9
+        self._cambio_por_drop = False
+        self._ultimo_cambio = -1e9
+        self._clase: Optional[str] = None  # energía elegida por la música (con histéresis)
+        self._clase_desde = -1e9
         self.ultima_energia = None         # energía con la que eligió la última escena
 
     # ------------------------------------------------------------ configuración
@@ -109,6 +115,9 @@ class AlRitmo:
                 self.reposo_segundos = max(3.0, min(120.0, float(datos["reposo_segundos"])))
             if "latigazos" in datos:
                 self.latigazos = bool(datos["latigazos"])
+            if "sensibilidad" in datos:
+                self.sensibilidad = round(max(0.0, min(1.0, float(datos["sensibilidad"]))), 2)
+                self.escucha.sensibilidad = self.sensibilidad
             if "activo" in datos:
                 nuevo = bool(datos["activo"])
                 if nuevo and not self.activo:
@@ -121,7 +130,8 @@ class AlRitmo:
 
     def a_dict(self) -> dict:
         return {"activo": self.activo, "golpes": self.golpes, "fuente": self.fuente, "genero": self.genero,
-                "reposo": self.reposo, "reposo_segundos": self.reposo_segundos, "latigazos": self.latigazos}
+                "reposo": self.reposo, "reposo_segundos": self.reposo_segundos, "latigazos": self.latigazos,
+                "sensibilidad": self.sensibilidad}
 
     def cargar(self, datos: dict) -> None:
         # arranca apagado siempre: que la consola no cambie sola de escena al abrirla
@@ -129,64 +139,66 @@ class AlRitmo:
 
     # ------------------------------------------------------------------ audio
 
-    def energia(self, nivel: float, ahora: Optional[float] = None) -> None:
-        """Nivel de la música (0..1, ya suavizado por la pantalla)."""
+    def energia(self, nivel: Optional[float] = None, ahora: Optional[float] = None,
+                rms: Optional[float] = None) -> None:
+        """Una medición de la música: ``rms`` (RMS lineal sin recortar, lo que manda la
+        pantalla) o, de pantallas viejas, ``nivel`` (RMS × 4 recortado a 0..1)."""
         ahora = self._reloj() if ahora is None else ahora
-        nivel = max(0.0, min(1.0, float(nivel)))
+        if rms is None:
+            rms = max(0.0, min(1.0, float(nivel or 0.0))) / 4
+        rms = max(0.0, float(rms))
         with self._candado:
+            if self._ultimo_mensaje is not None and ahora - self._ultimo_mensaje > 60:
+                self.escucha.reiniciar()            # se cortó el micrófono un rato largo: de cero
             self._ultimo_mensaje = ahora
-            self._niveles.append((ahora, nivel))
-            while self._niveles and ahora - self._niveles[0][0] > VENTANA_TEMA:
-                self._niveles.popleft()
-            # pico de la noche: baja despacio (vida media ~2 min) para seguir al volumen
-            if self._pico_hora is not None:
-                self._pico *= 0.5 ** ((ahora - self._pico_hora) / 120)
-            self._pico = max(0.05, self._pico, nivel)
-            self._pico_hora = ahora
-            if self._es_silencio(nivel):
-                if self._silencio_desde is None:
-                    self._silencio_desde = ahora
-            else:
-                self._silencio_desde = None
-            if self.activo and self.latigazos and not self.en_reposo and self._es_drop(ahora):
-                self._latigazo_hasta = ahora + LATIGAZO
-                self._ultimo_latigazo = ahora
+            drop = self.escucha.muestra(rms, ahora)
+            self._actualizar_clase(ahora)
+            if drop and self.activo and not self.en_reposo:
+                if self.latigazos:
+                    self._latigazo_hasta = ahora + LATIGAZO
+                if ahora - self._ultimo_cambio >= DROP_MINIMO_ENTRE_CAMBIOS:
+                    self._cambio_por_drop = True    # la escena cambia en el drop mismo
 
-    def _es_silencio(self, nivel: float) -> bool:
-        return nivel < max(UMBRAL_SILENCIO, 0.06 * self._pico)
-
-    def _promedio(self, desde: float, hasta: float, ahora: float) -> Optional[float]:
-        xs = [v for t, v in self._niveles if desde <= ahora - t <= hasta]
-        return sum(xs) / len(xs) if xs else None
-
-    def _es_drop(self, ahora: float) -> bool:
-        """Subida fuerte: el último medio segundo bien por encima de los 2–10 s anteriores."""
-        if ahora - self._ultimo_latigazo < ENTRE_LATIGAZOS:
-            return False
-        rapida = self._promedio(0, 0.6, ahora)
-        lenta = self._promedio(2, 10, ahora)
-        if rapida is None or lenta is None:
-            return False
-        return rapida > 0.45 * self._pico and rapida > 1.8 * lenta + 0.02
+    @property
+    def _silencio_desde(self) -> Optional[float]:
+        return self.escucha.silencio_desde
 
     def hay_audio(self, ahora: Optional[float] = None) -> bool:
         ahora = self._reloj() if ahora is None else ahora
         return self._ultimo_mensaje is not None and ahora - self._ultimo_mensaje <= AUDIO_VIGENTE
 
     def energia_tema(self, ahora: Optional[float] = None) -> Optional[float]:
-        """Energía del tema 0..1 (relativa al pico de la noche), o None sin audio."""
+        """Energía del tema 0..1 (relativa a lo escuchado en los últimos minutos), o None."""
         ahora = self._reloj() if ahora is None else ahora
-        if not self.hay_audio(ahora) or len(self._niveles) < 4:
+        if not self.hay_audio(ahora):
             return None
-        media = sum(v for _, v in self._niveles) / len(self._niveles)
-        return max(0.0, min(1.0, media / self._pico))
+        return self.escucha.energia_tema
+
+    @staticmethod
+    def _clase_de(puntaje: float) -> str:
+        return next(n for n, lo, hi in LIMITES_CLASE if (lo is None or puntaje >= lo) and (hi is None or puntaje < hi))
+
+    def _actualizar_clase(self, ahora: float) -> None:
+        """La energía que pide la música cambia sólo si el puntaje sale con margen de la
+        franja actual y pasó el tiempo mínimo (así no salta de escena por un compás)."""
+        if self.energia_tema(ahora) is None:
+            return
+        puntaje = self._puntaje(ahora)
+        if self._clase is None:
+            self._clase, self._clase_desde = self._clase_de(puntaje), ahora
+            return
+        _, lo, hi = next(x for x in LIMITES_CLASE if x[0] == self._clase)
+        fuera = (lo is not None and puntaje < lo - HISTERESIS_CLASE) or (hi is not None and puntaje >= hi + HISTERESIS_CLASE)
+        if fuera and ahora - self._clase_desde >= CLASE_MINIMA:
+            self._clase, self._clase_desde = self._clase_de(puntaje), ahora
 
     def clase_energia(self, ahora: Optional[float] = None) -> str:
         """Tranqui / Rápida / Bailable según la música y el género de la noche."""
         if self.fuente in ENERGIAS:
             return self.fuente
-        puntaje = self._puntaje(ahora)
-        return "Tranqui" if puntaje < 0.35 else "Rápida" if puntaje < 0.55 else "Bailable"
+        if self.energia_tema(ahora) is not None and self._clase is not None:
+            return self._clase
+        return self._clase_de(self._puntaje(ahora))
 
     def _puntaje(self, ahora=None) -> float:
         audio = self.energia_tema(ahora)
@@ -224,7 +236,7 @@ class AlRitmo:
             self.r.activar_escena(self.look_reposo())
             return True
         bloque = int(self.r.golpe_en(ahora) // self.golpes)
-        if self._bloque is None or bloque != self._bloque:
+        if self._bloque is None or bloque != self._bloque or self._cambio_por_drop:
             self._bloque = bloque
             self._cambiar(ahora)
             return True
@@ -248,6 +260,8 @@ class AlRitmo:
         return self._azar.choice(opciones)
 
     def _cambiar(self, ahora) -> None:
+        self._cambio_por_drop = False
+        self._ultimo_cambio = ahora
         nombre = self.elegir(ahora)
         self._recientes.append(nombre)
         audio = self.energia_tema(ahora)
@@ -303,5 +317,7 @@ class AlRitmo:
                 "clase": self.clase_energia(ahora),
                 "faltan_golpes": round(self.golpes - golpe % self.golpes, 1),
                 "latigazo": ahora < self._latigazo_hasta,
+                "medidor": self.escucha.resumen(ahora) if self.hay_audio(ahora)
+                else {"estado": "sin_audio", "nombre": "Sin audio", "nivel": 0, "energia_tema": None},
                 "generos": [{"clave": k, "nombre": NOMBRE_GENERO[k],
                              "bpm": f"{v[0]}–{v[1]}" if v[0] else ""} for k, v in GENEROS.items()]}

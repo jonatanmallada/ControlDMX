@@ -259,7 +259,9 @@ Todo se configura en la ventana **Remoto** (barra de arriba) y queda guardado en
 - **VirtualDJ (OS2L)**: la consola escucha en TCP **7777** y se anuncia en la red
   (`_os2l._tcp`), así que VirtualDJ la encuentra solo (en sus opciones, `os2l` activado). Si no,
   poné en `os2lDirectIp` la dirección que muestra la ventana Remoto (p. ej. `127.0.0.1:7777`).
-  Con cada golpe, el **BPM y la fase** de las escenas quedan exactos, sin micrófono. Botones
+  Con cada golpe, el **BPM y la fase** de las escenas quedan exactos, sin micrófono, y las
+  frases de 16 golpes quedan alineadas con las de VirtualDJ (el `pos` de OS2L), así «Al
+  ritmo» cambia de escena justo donde cambia la frase del tema. Botones
   (`os2l_button "nombre"`): `blackout`, `tap`, `go`, `atras`, `siguiente`, `parar`,
   `ejecutor 1`…`ejecutor 8`, `escena Nombre` o `escena 3`, o el nombre de una escena.
   Comandos (`os2l_cmd`): id 0 = gran master, 1 a 8 = fader del ejecutor.
@@ -271,6 +273,24 @@ Todo se configura en la ventana **Remoto** (barra de arriba) y queda guardado en
 
 Sin «Permitir el celular», VirtualDJ y OSC escuchan sólo en esta PC (127.0.0.1). Para una sola
 sesión: `consola.py --osc PUERTO --os2l PUERTO` (0 = apagado).
+
+La página del celular está probada en Chrome con 360×740, 320×568 y acostada (740×360):
+en pantallas angostas los botones se achican sin partirse en dos renglones, y acostado la
+parte de arriba ocupa menos y el pad de posición queda al lado de sus botones.
+
+### Pruebas sin equipos
+
+`python -m unittest discover -s pruebas -t .` incluye pruebas de integración que no
+necesitan luces ni otros programas, todo por 127.0.0.1 (`pruebas/test_red_integracion.py`):
+paquetes **sACN** reales validados byte a byte contra la norma E1.31 (preámbulo, vectores,
+CID, prioridad, secuencia, universo, fin de transmisión, multicast 239.255.alto.bajo),
+**Art-Net** ArtDmx contra la especificación, paquetes **OSC** reales por UDP y un **VirtualDJ
+falso** que manda golpes, botones y comandos como dice os2l.org. La escucha de «Al ritmo»
+se prueba con señales sintéticas con distintas ganancias (`pruebas/test_escucha.py`).
+Lo que sólo se puede comprobar con equipos reales: nodos sACN/Art-Net de verdad (y en una
+PC con varias placas de red, que el multicast salga por la correcta), VirtualDJ en sí
+(conexión por Bonjour y `os2lDirectIp`) y el ajuste fino de la escucha con un micrófono en
+un salón.
 
 ## Instalación (Windows)
 
@@ -297,12 +317,31 @@ En **Escenas**, arriba de la cola. Con **Prender**, la consola cambia de escena 
 **8, 16 o 32 golpes** (en el borde de la frase), sin repetir la misma seguido. **Elige de**:
 la cola, una energía fija (Tranqui / Rápida / Bailable) o **según la música**.
 
-Con **BPM automático** prendido, la pantalla le manda al servidor la energía de la música:
-- temas suaves → escenas Tranqui, fuertes → Bailable; lo que va por tiempo (colores,
-  respiración, movimientos lentos) va un poco más lento o más rápido según el tema;
+Con **BPM automático** prendido, la pantalla le manda al servidor el nivel del micrófono (o
+de la entrada de línea) cuatro veces por segundo. No hay umbrales fijos: todo se mide contra
+lo que viene sonando (`controldmx/escucha.py`), así da lo mismo dónde esté el micrófono o
+cuánta ganancia tenga la placa:
+- **ganancia automática**: lo más fuerte de los últimos 5 minutos (percentil 95) es «1» y el
+  borde del silencio es «0»; el **piso de ruido** se sigue solo (baja enseguida, sube 3 dB
+  por minuto);
+- **silencio**: más de 26 dB debajo de lo fuerte (o cerca del piso de ruido) durante 1 s; un
+  tema suave después de uno fuerte no cuenta como silencio. Si se prende con la música ya
+  sonando, un nivel alto y parejo es música;
+- **tranquilo / movido**: la energía de los últimos 30 s de la canción, con histéresis;
+  temas suaves → escenas Tranqui, fuertes → Bailable. La energía de las escenas cambia sólo
+  si se aleja con margen y pasaron 20 s, así no salta de escena por un compás;
+- **subida** (build-up): el nivel sube parejo varios segundos (una rampa, no un escalón);
+- **drop**: un escalón de varios dB sobre los segundos anteriores, cerca de lo más fuerte
+  (después de una subida alcanza con menos); que arranque la música después de un silencio
+  no es un drop. En el drop la escena **cambia ahí mismo** (sin esperar el fin de la frase)
+  y, si está tildado, va el **latigazo**: 0,4 s de blanco a fondo con estrobo;
 - **reposo en silencio**: sin música por X segundos pasa a un blanco cálido tenue, y vuelve
-  a una escena cuando vuelve la música (sin micrófono no entra nunca en reposo);
-- **latigazo**: en una subida fuerte (drop), 0,4 s de blanco a fondo con estrobo.
+  a una escena cuando vuelve la música (sin micrófono no entra nunca en reposo).
+
+El panel muestra un **medidor**: la barra es el nivel de ahora, la rayita blanca la energía
+del tema y el rótulo lo que entiende (Silencio, Tranquilo, Movido, Subida, ¡Drop!; al pasar el
+mouse, los dB). **Sensibilidad** (baja / media / alta) es el único ajuste: más alta detecta
+drops y subidas más chicos y oye como música niveles más bajos.
 
 **Género de la noche** (cumbia, cuarteto, reggaetón, electrónica, rock, pop, lento): lleva el
 BPM detectado a su rango (corrige el doble / la mitad: reggaetón 85–105, electrónica

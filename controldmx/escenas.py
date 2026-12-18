@@ -948,8 +948,10 @@ class Reproductor:
     def seguir_golpe(self, bpm: float, pos: Optional[int] = None) -> bool:
         """Tempo externo exacto (VirtualDJ por OS2L): se llama justo cuando suena un golpe.
         El BPM queda el que manda el programa y ese instante cae en un tiempo entero; con
-        «pos» (número de golpe de la canción) los compases también quedan alineados
-        (pos % 4 == 0 es el primer tiempo del compás). False si el BPM no sirve."""
+        «pos» (número de golpe de la canción) los compases y las frases también quedan
+        alineados: según os2l.org, pos % 4 == 0 es el primer tiempo del compás y
+        pos % 16 == 0 el borde de una frase de 16 golpes (ahí cambia «Al ritmo»).
+        False si el BPM no sirve."""
         try:
             bpm = float(bpm)
         except (TypeError, ValueError):
@@ -963,8 +965,8 @@ class Reproductor:
         if pos is None:
             destino = round(golpe)
         else:
-            # el instante más cercano que está en el mismo lugar del compás que «pos»
-            destino = golpe + ((int(pos) - golpe + 2) % 4) - 2
+            # el instante más cercano que está en el mismo lugar de la frase de 16 que «pos»
+            destino = golpe + ((int(pos) - golpe + 8) % 16) - 8
         self._golpe_base += destino - golpe
         return True
 

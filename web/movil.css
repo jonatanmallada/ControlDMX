@@ -94,6 +94,38 @@ details.m-todas summary { padding: 12px 4px; color: var(--tenue); font-weight: 6
 .m-aviso { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 12px 14px; border-radius: 10px;
   background: #2a1212; border: 1px solid #6a2020; color: #ffd6d6; font-weight: 500; z-index: 5; }
 
+/* revisión 2026-12-18 en Chrome con tamaño de celular (360×740, 320×568 y 740×360 acostado) */
+.m-tecla { white-space: nowrap; }                    /* «◀ Cue», «GO ▶», «Quitar escena» partidos en dos */
+.m-pad { width: min(100%, 60vh); max-height: none; } /* acostado quedaba estirado (ancho entero, alto topeado) */
+
+@media (max-width: 400px) {           /* celulares angostos */
+  .m-rapidos { gap: 6px; padding: 8px; }
+  .m-rapidos .m-tecla { padding: 0 6px; font-size: 15px; }
+  .m-tap { font-size: 19px; letter-spacing: .02em; }
+  .m-tecla.chica { padding: 0 6px; font-size: 14px; }
+  .m-pestanas button { font-size: 14px; }
+  .m-grilla { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {   /* celular acostado: menos alto fijo */
+  .m-barra { padding: 4px 14px; }
+  .m-vivo strong { font-size: 16px; }
+  .m-bpm b { font-size: 22px; }
+  .m-rapidos { padding: 6px 10px; }
+  .m-rapidos .m-tecla { min-height: 42px; }
+  .m-pestanas button { padding: 6px 0; }
+  .m-cuerpo { padding-top: 8px; }
+  .m-master { height: max(150px, calc(100vh - 160px)); }
+  .m-master-datos { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .m-master-datos b { font-size: 40px; }
+  .m-ejec .m-tecla { min-height: 54px; }
+  /* posición: el pad a la izquierda y los botones al costado, sin tener que bajar */
+  #p-posicion:not([hidden]) { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+  #p-posicion .m-chips { grid-column: 1 / -1; margin-bottom: 0; }
+  .m-pad { width: max(150px, calc(100vh - 205px)); margin: 0; }
+  .m-pad-botones { grid-template-columns: 1fr; margin-top: 0; }
+}
+
 @media (min-width: 760px) {           /* tablet: dos columnas de ejecutores pasan a cuatro */
   .m-ejecutores { grid-template-columns: repeat(4, 1fr); }
   .m-cuerpo { padding: 14px 18px; }
