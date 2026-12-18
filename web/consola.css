@@ -1335,7 +1335,8 @@ body.solo-3d #ventana-3d { display: none; }
 .prendido-lista { display: flex; flex-direction: column; gap: 4px; padding: 0 22px 8px; max-height: 46vh; overflow: auto; }
 .prendido-fila { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px;
   padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,.22); border: 1px solid var(--linea); }
-.prendido-fila.aviso { border-color: color-mix(in srgb, var(--rojo) 45%, var(--linea)); }
+/* «alerta» y no «aviso»: .aviso es el cartel de la barra de arriba (flex, rojo, margen) */
+.prendido-fila.alerta { border-color: color-mix(in srgb, var(--rojo) 45%, var(--linea)); }
 .prendido-texto { display: flex; flex-direction: column; gap: 2px; }
 .prendido-texto span { font-size: 13px; color: var(--tenue); }
 .prendido-cifras { font-size: 13px; color: var(--tenue); white-space: nowrap; }

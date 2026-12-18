@@ -27,11 +27,11 @@ function pintarIndicador(p) {
 function pintarPanel(p) {
   const fuentes = p.fuentes || [];
   $("prendido-resumen").textContent = p.canales_encendidos
-    ? `${p.canales_encendidos} canales encendidos en la salida.` + (p.fuera_de_escena
+    ? (p.canales_encendidos === 1 ? "1 canal encendido en la salida." : `${p.canales_encendidos} canales encendidos en la salida.`) +(p.fuera_de_escena
       ? ` ${p.fuera_de_escena === 1 ? "Hay 1 capa" : `Hay ${p.fuera_de_escena} capas`} encima de la escena.` : "")
     : "Todo en reposo: no sale nada encendido.";
   $("prendido-lista").innerHTML = fuentes.length ? fuentes.map((f) => `
-    <div class="prendido-fila ${f.aviso ? "aviso" : ""}" data-clave="${esc(f.clave)}">
+    <div class="prendido-fila ${f.aviso ? "alerta" : ""}" data-clave="${esc(f.clave)}">
       <div class="prendido-texto"><b>${esc(f.nombre)}</b>${f.detalle ? `<span>${esc(f.detalle)}</span>` : ""}</div>
       <div class="prendido-cifras">${f.canales ? `<b>${f.canales}</b> ${f.canales === 1 ? "canal" : "canales"}` : ""}${f.luces ? ` · <b>${f.luces}</b> ${f.luces === 1 ? "luz" : "luces"}` : ""}</div>
       ${f.liberar ? `<button class="tecla chica" data-liberar="${esc(f.clave)}">${esc(f.liberar)}</button>` : "<span></span>"}
