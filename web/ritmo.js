@@ -19,7 +19,12 @@ $("al-ritmo").innerHTML = `
     <button class="tecla" id="rt-activo" title="Cambia de escena solo, al compás de la música"><span class="led"></span>Prender</button>
   </header>
   <div class="rt-estado" id="rt-estado">Apagado</div>
-  <div class="rt-medidor" title="Energía del tema (con BPM automático)"><div id="rt-energia"></div></div>
+  <div class="rt-escucha" title="Lo que oye el micrófono (con BPM automático), relativo a lo que viene sonando">
+    <div class="rt-medidor"><div id="rt-energia"></div><i id="rt-tema"></i></div>
+    <span class="rt-oido" id="rt-oido">Sin audio</span>
+  </div>
+  <label class="control-esc rt-fila" title="Más sensible: detecta drops y subidas más chicas y oye música más bajita">Sensibilidad
+    <input type="range" id="rt-sens" min="0" max="1" step="0.05"><output id="rt-sens-v"></output></label>
   <div class="rt-fila">
     <span class="rotulo">Cambia cada</span>
     <div class="segmentos chicos" id="rt-golpes"><button data-g="8">8</button><button data-g="16">16</button><button data-g="32">32</button></div>
@@ -45,6 +50,9 @@ $("rt-genero").onchange = () => enviar({ tipo: "ritmo_config", genero: $("rt-gen
 $("rt-reposo").onchange = () => enviar({ tipo: "ritmo_config", reposo: $("rt-reposo").checked });
 $("rt-reposo-s").onchange = () => enviar({ tipo: "ritmo_config", reposo_segundos: Number($("rt-reposo-s").value) || 10 });
 $("rt-latigazos").onchange = () => enviar({ tipo: "ritmo_config", latigazos: $("rt-latigazos").checked });
+const textoSens = (v) => (v < 0.34 ? "baja" : v > 0.66 ? "alta" : "media");
+$("rt-sens").addEventListener("input", () => { $("rt-sens-v").textContent = textoSens(Number($("rt-sens").value)); });
+$("rt-sens").onchange = () => enviar({ tipo: "ritmo_config", sensibilidad: Number($("rt-sens").value) });
 
 function pintarRitmo() {
   const r = ritmo;
@@ -64,9 +72,22 @@ function pintarRitmo() {
   $("rt-reposo").checked = r.reposo;
   if (!enfocado($("rt-reposo-s"))) $("rt-reposo-s").value = Math.round(r.reposo_segundos);
   $("rt-latigazos").checked = r.latigazos;
-  const energia = r.energia_tema;
-  $("rt-energia").style.width = energia == null ? "0" : `${Math.round(energia * 100)}%`;
+  if (!enfocado($("rt-sens")) && r.sensibilidad != null) {
+    $("rt-sens").value = r.sensibilidad;
+    $("rt-sens-v").textContent = textoSens(r.sensibilidad);
+  }
+  // medidor: barra = nivel de ahora (0 = borde del silencio, 1 = lo más fuerte de los
+  // últimos minutos); rayita = energía del tema; rótulo = lo que entiende de la música
+  const md = r.medidor || { estado: "sin_audio", nombre: "Sin audio", nivel: 0 };
+  $("rt-energia").style.width = `${Math.round((md.nivel || 0) * 100)}%`;
   $("rt-energia").classList.toggle("latigazo", !!r.latigazo);
+  const tema = $("rt-tema");
+  tema.hidden = md.energia_tema == null;
+  if (md.energia_tema != null) tema.style.left = `${Math.round(md.energia_tema * 100)}%`;
+  const oido = $("rt-oido");
+  oido.textContent = md.nombre;
+  oido.dataset.estado = md.estado;
+  oido.title = md.db == null ? "" : `${md.db} dBFS · piso ${md.piso} · silencio bajo ${md.umbral} · techo ${md.techo}`;
   let texto = "Apagado: la cola y las escenas se manejan a mano";
   if (r.activo) {
     if (r.en_reposo) texto = "En reposo: no hay música (vuelve sola)";

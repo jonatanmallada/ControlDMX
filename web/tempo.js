@@ -83,11 +83,14 @@ function alCuadro([eBajo, eTotal]) {
   if (nov.length > fps * SEGUNDOS) nov.shift();
   const nivel = Math.min(1, Math.sqrt(eTotal) * 4);
   $("bpm-nivel").style.width = `${nivel * 100}%`;
-  // «Al ritmo»: nivel de la música promediado, unas 4 veces por segundo (energía del
-  // tema, reposo en silencio y latigazos en los drops; se calcula en el servidor)
+  // «Al ritmo»: RMS de la música sin recortar, unas 4 veces por segundo. Los umbrales
+  // (ganancia, piso de ruido, silencio, subida, drop) los adapta el servidor
+  // (controldmx/escucha.py); «nivel» queda para servidores viejos.
   acumE += eTotal;
   if (++acumN >= Math.round(fps / 4)) {
-    C.enviar({ tipo: "ritmo_energia", nivel: Math.round(Math.min(1, Math.sqrt(acumE / acumN) * 4) * 1000) / 1000 });
+    const rms = Math.sqrt(acumE / acumN);
+    C.enviar({ tipo: "ritmo_energia", rms: Number(rms.toPrecision(4)),
+               nivel: Math.round(Math.min(1, rms * 4) * 1000) / 1000 });
     acumE = 0; acumN = 0;
   }
   if (++cuadros % Math.round(fps) !== 0) return;          // una estimación por segundo

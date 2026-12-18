@@ -120,15 +120,22 @@ class PruebasAlRitmo(unittest.TestCase):
             vistos.add(r.activa.nombre)
         self.assertEqual(vistos, {"Marea", "Rave"})
 
+    def sonar(self, reloj, ritmo, segundos, db, vaiven=1.5, azar=None, tick=False):
+        """Mediciones RMS cada 0,25 s (como las manda la pantalla), en dBFS."""
+        azar = azar or random.Random(3)
+        cambios = 0
+        for _ in range(int(segundos * 4)):
+            reloj.t += 0.25
+            ritmo.energia(rms=10 ** ((db + azar.uniform(-vaiven, vaiven)) / 20))
+            if tick and ritmo.tick():
+                cambios += 1
+        return cambios
+
     def test_la_energia_del_audio_elige_la_energia(self):
         reloj, r, ritmo = self.armar(fuente="auto")
-        for _ in range(60):                             # tema fuerte y parejo: bailable
-            reloj.t += 0.25
-            ritmo.energia(0.8)
+        self.sonar(reloj, ritmo, 60, -14)               # tema fuerte y parejo: bailable
         self.assertEqual(ritmo.clase_energia(), "Bailable")
-        for _ in range(100):                            # después un tema suave
-            reloj.t += 0.25
-            ritmo.energia(0.12)
+        self.sonar(reloj, ritmo, 90, -28)               # después un tema suave
         self.assertEqual(ritmo.clase_energia(), "Tranqui")
         ritmo.tick()
         self.assertEqual(r.activa.energia, "Tranqui")
@@ -138,11 +145,20 @@ class PruebasAlRitmo(unittest.TestCase):
         _, _, ritmo = self.armar(fuente="auto", genero="lento")
         self.assertEqual(ritmo.clase_energia(), "Tranqui")
 
+    def test_la_energia_no_salta_por_un_vaiven(self):
+        reloj, r, ritmo = self.armar(fuente="auto")
+        self.sonar(reloj, ritmo, 60, -14)
+        clases = set()
+        for i in range(24):                             # 2 min con vaivenes de 5 dB cada 5 s
+            self.sonar(reloj, ritmo, 5, -14 if i % 2 else -19)
+            clases.add(ritmo.clase_energia())
+        self.assertEqual(len(clases), 1, clases)
+
     def test_reposo_en_silencio_y_vuelve_con_la_musica(self):
         reloj, r, ritmo = self.armar(fuente="Rápida", reposo=True, reposo_segundos=5)
         for _ in range(20):
             reloj.t += 0.25
-            ritmo.energia(0.6)
+            ritmo.energia(0.6)                          # pantalla vieja: «nivel» 0..1
             ritmo.tick()
         self.assertEqual(r.activa.energia, "Rápida")
         for _ in range(28):                             # 7 s de silencio
@@ -151,11 +167,22 @@ class PruebasAlRitmo(unittest.TestCase):
             ritmo.tick()
         self.assertTrue(ritmo.en_reposo)
         self.assertEqual(r.activa.nombre, NOMBRE_REPOSO)
-        reloj.t += 0.25
-        ritmo.energia(0.6)
-        ritmo.tick()
+        self.assertEqual(ritmo.estado()["medidor"]["estado"], "silencio")
+        for _ in range(3):                              # vuelve la música (medio segundo)
+            reloj.t += 0.25
+            ritmo.energia(0.6)
+            ritmo.tick()
         self.assertFalse(ritmo.en_reposo)
         self.assertEqual(r.activa.energia, "Rápida")
+
+    def test_reposo_con_silencio_relativo_y_cualquier_ganancia(self):
+        for ganancia in (-20, 0, 15):
+            reloj, r, ritmo = self.armar(fuente="Rápida", reposo=True, reposo_segundos=5)
+            self.sonar(reloj, ritmo, 60, -20 + ganancia, tick=True)
+            self.assertFalse(ritmo.en_reposo)
+            # se corta la música: queda el ruido de la sala, 35 dB abajo (no es silencio digital)
+            self.sonar(reloj, ritmo, 8, -55 + ganancia, tick=True)
+            self.assertTrue(ritmo.en_reposo, f"{ganancia:+} dB")
 
     def test_sin_microfono_no_entra_en_reposo(self):
         reloj, r, ritmo = self.armar(fuente="Rápida", reposo=True, reposo_segundos=5)
@@ -177,14 +204,15 @@ class PruebasAlRitmo(unittest.TestCase):
         reloj = Reloj(100.0)
         c.ritmo._reloj = reloj
         c.ritmo.configurar(activo=True, latigazos=True)
-        for _ in range(40):                             # 10 s tranquilos (el pico de la noche es alto)
+        for _ in range(40):                             # 10 s tranquilos
             reloj.t += 0.25
             c.ritmo.energia(0.15)
-        c.ritmo._pico = 0.9
+        reloj.t += 0.25
         c.ritmo.energia(0.9)
         reloj.t += 0.25
         c.ritmo.energia(0.95)
         self.assertTrue(c.ritmo.estado()["latigazo"])
+        self.assertEqual(c.ritmo.estado()["medidor"]["estado"], "caida")
         s = m.salida()
         self.assertEqual((s[0], s[1], s[2], s[3]), (255, 255, 255, 255), "PAR 1 a fondo en blanco")
         reloj.t += 1
@@ -194,12 +222,30 @@ class PruebasAlRitmo(unittest.TestCase):
         reloj, _, ritmo = self.armar(latigazos=False)
         for _ in range(40):
             reloj.t += 0.25
-            ritmo.energia(0.1)
-        ritmo._pico = 0.9
+            ritmo.energia(0.15)
+        reloj.t += 0.25
         ritmo.energia(0.95)
         reloj.t += 0.25
         ritmo.energia(0.95)
         self.assertFalse(ritmo.estado()["latigazo"])
+
+    def test_el_drop_cambia_la_escena_ya(self):
+        reloj, r, ritmo = self.armar(golpes=32, fuente="Bailable")
+        self.assertTrue(ritmo.tick())
+        antes = r.activa.nombre
+        self.sonar(reloj, ritmo, 1, -14, tick=True)     # 32 golpes a 120 BPM = 16 s: no toca cambiar
+        self.sonar(reloj, ritmo, 8, -25, tick=True)
+        cambios = self.sonar(reloj, ritmo, 1, -12, tick=True)
+        self.assertEqual(cambios, 1, "en el drop cambia sin esperar el fin de la frase")
+        self.assertNotEqual(r.activa.nombre, antes)
+        self.assertTrue(ritmo.estado()["latigazo"] or reloj.t > ritmo._latigazo_hasta)
+
+    def test_sensibilidad_se_guarda(self):
+        _, _, ritmo = self.armar(sensibilidad=0.8)
+        self.assertEqual(ritmo.a_dict()["sensibilidad"], 0.8)
+        self.assertEqual(ritmo.escucha.sensibilidad, 0.8)
+        ritmo.configurar(sensibilidad=7)
+        self.assertEqual(ritmo.sensibilidad, 1.0)
 
     def test_se_guarda_en_el_show_y_arranca_apagado(self):
         c, _, ruta = consola()
@@ -208,6 +254,11 @@ class PruebasAlRitmo(unittest.TestCase):
         self.assertIsNotNone(c.reproductor.activa, "al prenderlo pone una escena")
         guardado = json.loads(ruta.read_text(encoding="utf-8"))["al_ritmo"]
         self.assertEqual((guardado["golpes"], guardado["genero"], guardado["latigazos"]), (32, "cumbia", False))
+        asyncio.run(c.atender({"tipo": "ritmo_config", "sensibilidad": 0.7}, Pantalla()))
+        asyncio.run(c.atender({"tipo": "ritmo_energia", "rms": 0.05, "nivel": 0.2}, Pantalla()))
+        self.assertAlmostEqual(c.ritmo.escucha.db, -26.0, places=1, msg="usa el RMS sin recortar")
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))["al_ritmo"]
+        self.assertEqual(guardado["sensibilidad"], 0.7)
         otra = AlRitmo(Reproductor(lambda: []), lambda: [])
         otra.cargar(guardado)
         self.assertEqual((otra.golpes, otra.genero, otra.activo), (32, "cumbia", False))

@@ -10,9 +10,21 @@
 .rt-cabecera h3 { margin: 0; font-size: 18px; font-weight: 600; }
 .rt-cabecera .tecla { min-height: 34px; padding: 0 12px; font-size: 13px; }
 .rt-estado { font-size: 13px; color: var(--tinta); font-variant-numeric: tabular-nums; }
-.rt-medidor { height: 5px; border-radius: 3px; background: var(--hundido); overflow: hidden; }
+.rt-escucha { display: flex; align-items: center; gap: 8px; }
+.rt-medidor { position: relative; flex: 1; height: 8px; border-radius: 4px; background: var(--hundido); overflow: hidden; }
 .rt-medidor div { height: 100%; width: 0; background: linear-gradient(90deg, #4cc3ff, var(--luz-2), var(--gel)); transition: width .4s; }
 .rt-medidor div.latigazo { background: #fff; box-shadow: 0 0 10px #fff; }
+.rt-medidor i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; opacity: .8; transition: left .8s; }
+.rt-oido {
+  min-width: 78px; text-align: center; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  background: var(--chasis-2); border: 1px solid var(--linea); color: var(--tenue);
+}
+.rt-oido[data-estado=silencio] { color: #9aa3b0; }
+.rt-oido[data-estado=tranquilo] { color: #4cc3ff; border-color: rgba(76,195,255,.5); }
+.rt-oido[data-estado=movido] { color: var(--luz-2); border-color: rgba(255,195,122,.5); }
+.rt-oido[data-estado=subida] { color: #ffd84c; border-color: #ffd84c; }
+.rt-oido[data-estado=caida] { color: #111; background: #fff; border-color: #fff; box-shadow: 0 0 10px #fff; }
+.rt-fila input[type=range] { flex: 1; min-width: 80px; accent-color: var(--gel); }
 .rt-fila { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; font-size: 13px; color: var(--tenue); }
 .rt-fila input[type=number] {
   width: 54px; height: 30px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--tinta);

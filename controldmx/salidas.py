@@ -783,7 +783,8 @@ class SalidaSacn(Salida):
         dmp = (bytes([self.VECTOR_DMP, 0xA1]) + (0).to_bytes(2, "big") + (1).to_bytes(2, "big")
                + n.to_bytes(2, "big") + b"\x00" + datos)
         dmp = (0x7000 | (len(dmp) + 2)).to_bytes(2, "big") + dmp
-        nombre = self.origen.encode("utf-8")[:63].ljust(64, b"\x00")
+        # 63 bytes UTF-8 como mucho + el cero final, sin cortar una letra a la mitad
+        nombre = self.origen.encode("utf-8")[:63].decode("utf-8", "ignore").encode("utf-8").ljust(64, b"\x00")
         trama = (self.VECTOR_TRAMA.to_bytes(4, "big") + nombre + bytes([self.prioridad])
                  + (0).to_bytes(2, "big") + bytes([self._secuencia, self.OPCION_FIN if terminar else 0])
                  + self.universo.to_bytes(2, "big") + dmp)

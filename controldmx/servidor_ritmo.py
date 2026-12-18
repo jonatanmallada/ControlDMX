@@ -3,8 +3,8 @@ Parte del servidor para «Al ritmo», el humo y Move in Black (mensajes de las p
 y el ciclo que los hace andar). Aparte de servidor.py para no mezclarlo con lo demás.
 
 Mensajes que atiende:
-    ritmo_config   {activo, golpes, fuente, genero, reposo, reposo_segundos, latigazos}
-    ritmo_energia  {nivel}                      (la pantalla con el BPM automático)
+    ritmo_config   {activo, golpes, fuente, genero, reposo, reposo_segundos, latigazos, sensibilidad}
+    ritmo_energia  {rms, nivel}                 (la pantalla con el BPM automático; rms sin recortar)
     humo_pulsar    {activo}                     (mientras se mantiene el botón)
     humo_config    {temporizador, segundos, minutos, nivel}
     mib_config     {activo, tiempo, posicion, excluir}
@@ -41,7 +41,10 @@ async def atender(consola, mensaje: dict, origen) -> None:
     tipo = mensaje.get("tipo")
     try:
         if tipo == "ritmo_energia":
-            consola.ritmo.energia(float(mensaje["nivel"]))
+            if mensaje.get("rms") is not None:
+                consola.ritmo.energia(rms=float(mensaje["rms"]))
+            else:
+                consola.ritmo.energia(float(mensaje["nivel"]))
             return                                   # se ve en el próximo aviso
         if tipo == "humo_pulsar":
             consola.humo.pulsar(origen, bool(mensaje.get("activo")))
@@ -55,7 +58,7 @@ async def atender(consola, mensaje: dict, origen) -> None:
             guardar(consola)
         elif tipo == "ritmo_config":
             datos = {k: mensaje[k] for k in ("activo", "golpes", "fuente", "genero", "reposo",
-                                             "reposo_segundos", "latigazos") if k in mensaje}
+                                             "reposo_segundos", "latigazos", "sensibilidad") if k in mensaje}
             if datos.get("activo"):
                 consola.reproductor.detener_cola()   # «Al ritmo» reemplaza a la cola en bucle
             consola.ritmo.configurar(**datos)
