@@ -1088,7 +1088,8 @@ function reconstruir() {
   if (!iniciado || !esc) return;
   if (mundo) {
     escena.remove(mundo);
-    mundo.traverse((o) => { o.geometry?.dispose(); if (o.material && o.material !== metal && o.material !== carcasa && !Eq.MATERIALES_COMPARTIDOS.has(o.material)) o.material.dispose?.(); });
+    // las luces con sombra guardan su mapa en la placa de video: sin dispose() se acumulaban
+    mundo.traverse((o) => { if (o.isLight) o.dispose?.(); o.geometry?.dispose();if (o.material && o.material !== metal && o.material !== carcasa && !Eq.MATERIALES_COMPARTIDOS.has(o.material)) o.material.dispose?.(); });
   }
   $("rotulos-3d").innerHTML = "";
   mundo = new THREE.Group();
@@ -1445,6 +1446,32 @@ const pisoPlano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let arrastrando = null, pendienteArrastre = false;
 let modoArrastre = "mover", agarreDesde = { dx: 0, dz: 0 };
 
+// Mientras se arrastra no se rearma el salón (rearmarlo en cada movimiento del mouse creaba
+// luces y sombras nuevas por cuadro y tildaba Chrome): se corren y giran los objetos ya
+// dibujados de esa estructura y sus luces; al soltar se rearma una sola vez.
+let arrastreVisual = null;
+function empezarArrastreVisual(s) {
+  const objetos = [];
+  mundo.children.forEach((o) => { if (o.userData.soporte === s.id) objetos.push(o); });
+  luces.forEach((l) => { if (esc.montajes[String(l.numero)]?.soporte === s.id) objetos.push(l.g); });
+  arrastreVisual = {
+    x0: s.x, z0: s.z, giro0: s.giro || 0,
+    objetos: objetos.map((o) => ({ o, pos: o.position.clone(), giro: o.rotation.y })),
+  };
+}
+function moverArrastreVisual(s) {
+  const a = arrastreVisual;
+  if (!a) return;
+  const d = THREE.MathUtils.degToRad((s.giro || 0) - a.giro0);
+  const cos = Math.cos(d), sin = Math.sin(d);
+  for (const { o, pos, giro } of a.objetos) {
+    const rx = pos.x - a.x0, rz = pos.z - a.z0;
+    // giro alrededor del eje vertical de la estructura (mismo sentido que rotation.y)
+    o.position.set(a.x0 + rx * cos + rz * sin + (s.x - a.x0), pos.y, a.z0 - rx * sin + rz * cos + (s.z - a.z0));
+    o.rotation.y = giro + d;
+  }
+}
+
 /** Elige una estructura (o ninguna): aro y manija en el 3D, resaltada en el panel. */
 function elegir(id) {
   elegido = id;
@@ -1527,6 +1554,9 @@ window.addEventListener("dmx-apuntado", (ev) => {
 $("un-punto").onclick = () => modoPunto(!apuntando);
 document.addEventListener("keydown", (ev) => { if (apuntando && ev.key === "Escape") modoPunto(false); });
 
+/** Haces, resplandores y partículas (todo lo que se suma con luz): no se tocan con el mouse. */
+const esHaz = (o) => !!o.material && (o.material.blending === THREE.AdditiveBlending || o.isPoints || o.isSprite);
+
 function activarArrastre() {
   const lienzo = renderer.domElement;
   // con «Un solo punto»: un toque (sin arrastrar) apunta; arrastrar sigue girando la cámara
@@ -1539,8 +1569,11 @@ function activarArrastre() {
     if (apuntando) { tocadoEn = { x: ev.clientX, y: ev.clientY }; return; }
     if (document.body.classList.contains("solo-3d")) return;
     punteroA(ev);
-    // tocar una luz la elige para el programador (con Shift/Ctrl se suman varias)
-    const luz = rayo.intersectObjects(luces.map((l) => l.g), true)[0];
+    // la manija de giro manda sobre las luces (si no, el haz de una luz que pasa por encima
+    // se quedaba con el toque); los haces tampoco cuentan como «tocar la luz»
+    const manijaPrimero = rayo.intersectObjects(manijas, false)[0];
+    const luz = manijaPrimero ? null
+      : rayo.intersectObjects(luces.map((l) => l.g), true).find((t) => !esHaz(t.object));
     if (luz) {
       let g = luz.object;
       while (g && g.userData.numero === undefined) g = g.parent;
@@ -1572,6 +1605,7 @@ function activarArrastre() {
       agarreDesde = rayo.ray.intersectPlane(pisoPlano, p) ? { dx: arrastrando.x - p.x, dz: arrastrando.z - p.z } : { dx: 0, dz: 0 };
       if (elegido !== arrastrando.id) { elegir(arrastrando.id); }
     }
+    empezarArrastreVisual(arrastrando);
     controles.enabled = false;
     lienzo.setPointerCapture(ev.pointerId);
     lienzo.style.cursor = modoArrastre === "girar" ? "alias" : "grabbing";
@@ -1600,12 +1634,15 @@ function activarArrastre() {
     mostrarMedida(arrastrando);
     if (!pendienteArrastre) {
       pendienteArrastre = true;
-      requestAnimationFrame(() => { pendienteArrastre = false; reconstruir(); });
+      const s = arrastrando;
+      requestAnimationFrame(() => { pendienteArrastre = false; moverArrastreVisual(s); });
     }
   });
   const soltar = () => {
     if (!arrastrando) return;
     arrastrando = null;
+    arrastreVisual = null;
+    reconstruir();                                   // una sola vez, con la altura del piso exacta
     controles.enabled = true;
     renderer.domElement.style.cursor = "";
     mostrarMedida(null);
