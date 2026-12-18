@@ -1,9 +1,13 @@
 """Pruebas de la línea de tiempo con una canción (pedido 2026-12-18)."""
 
+import io
 import json
+import os
 import shutil
 import sys
+import time
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -13,8 +17,9 @@ from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 from controldmx.cues import APAGAR, Cues  # noqa: E402
 from controldmx.ejecutores import Ejecutores  # noqa: E402
 from controldmx.escenas import Reproductor  # noqa: E402
-from controldmx.linea import (Lineas, audio_valido, limpiar_evento, limpiar_linea,  # noqa: E402
-                              nombre_archivo_audio)
+from controldmx.linea import (FORMATO_EXPORTACION, Lineas, armar_zip, audio_valido,  # noqa: E402
+                              leer_zip, limpiar_evento, limpiar_linea, nombre_archivo_audio,
+                              nombres_de_audio)
 from controldmx.motor import Motor  # noqa: E402
 from pruebas.test_cues import Reloj, paso  # noqa: E402
 from pruebas.test_programador_tempo import consola  # noqa: E402
@@ -359,6 +364,144 @@ class PruebasServidorLinea(unittest.IsolatedAsyncioTestCase):
         self.c.guardar_show()
         self.c.deshacer()
         self.assertEqual(self.c.lineas.linea("Tema")["bpm"], 120)
+
+
+class PruebasExportar(unittest.TestCase):
+    def test_nombres_de_audio_a_cualquier_profundidad(self):
+        datos = {"lineas": {"lineas": [{"audio": "a-1.mp3"}]}, "montajes": {"x": {"show": {"lineas": [{"audio": "b-2.wav"}]}}},
+                 "otra": ["c-3.ogg", "no es audio.mp3", "../d.mp3", 5]}
+        self.assertEqual(nombres_de_audio(datos), {"a-1.mp3", "b-2.wav", "c-3.ogg"})
+
+    def test_zip_ida_y_vuelta(self):
+        linea = limpiar_linea({"audio": "tema-0123456789.wav", "audio_nombre": "Tema.wav", "bpm": 128,
+                               "eventos": [{"t": 1, "tipo": "blackout"}]}, "Tema")
+        datos = armar_zip(linea, WAV)
+        vuelta, sonido = leer_zip(datos)
+        self.assertEqual(vuelta, linea)
+        self.assertEqual(sonido, ("tema-0123456789.wav", WAV))
+        sin_audio, nada = leer_zip(armar_zip({**linea, "audio": ""}, None))
+        self.assertIsNone(nada)
+        self.assertEqual(sin_audio["bpm"], 128)
+
+    def test_zip_roto_o_ajeno(self):
+        def zip_con(archivos):
+            salida = io.BytesIO()
+            with zipfile.ZipFile(salida, "w") as zf:
+                for nombre, contenido in archivos.items():
+                    zf.writestr(nombre, contenido)
+            return salida.getvalue()
+        meta = lambda linea: json.dumps({"formato": FORMATO_EXPORTACION, "linea": linea})  # noqa: E731
+        casos = {
+            "no es zip": b"esto no es un zip",
+            "sin json": zip_con({"otra.txt": "x"}),
+            "json roto": zip_con({"linea.json": "{roto"}),
+            "otro formato": zip_con({"linea.json": json.dumps({"formato": "otro", "linea": {}})}),
+            "falta el audio": zip_con({"linea.json": meta({"nombre": "T", "audio": "t-1.mp3"})}),
+            "audio falso": zip_con({"linea.json": meta({"nombre": "T", "audio": "t-1.mp3"}), "canciones/t-1.mp3": b"MZ\x90"}),
+            "nombre con ruta": zip_con({"linea.json": meta({"nombre": "T", "audio": "../t.mp3"}), "../t.mp3": b"ID3"}),
+        }
+        for caso, datos in casos.items():
+            with self.assertRaises(ValueError, msg=caso):
+                leer_zip(datos)
+
+    def test_importar_numera_si_ya_existe(self):
+        _, _, _, _, _, lineas = armar()
+        self.assertEqual(lineas.importar({"nombre": "Tema", "bpm": 90}), "Tema (2)")
+        self.assertEqual(lineas.importar({"nombre": "Tema", "bpm": 90}), "Tema (3)")
+        self.assertEqual(lineas.activa, "Tema (3)")
+        largo = "x" * 40
+        lineas.importar({"nombre": largo})
+        self.assertEqual(lineas.importar({"nombre": largo}), "x" * 36 + " (2)", "sin pasarse de 40 letras")
+        with self.assertRaises(ValueError):
+            lineas.importar({"nombre": "Mala", "eventos": [{"tipo": "nada"}]})
+
+
+class PruebasServidorExportar(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.c, self.motor = consola()
+        self.ruta = self.c.ruta_show
+        self.cliente = TestClient(TestServer(self.c.aplicacion()))
+        await self.cliente.start_server()
+
+    async def asyncTearDown(self):
+        await self.cliente.close()
+        shutil.rmtree(self.ruta.parent, ignore_errors=True)
+
+    async def _subir(self, linea, nombre="Tema.wav", datos=WAV):
+        self.c._ultima_version = None                 # cada subida, su propia versión del show
+        r = await self.cliente.post("/linea/cancion", params={"linea": linea, "archivo": nombre, "duracion": "60"}, data=datos)
+        self.assertEqual(r.status, 200, await r.text())
+        return (await r.json())["archivo"]
+
+    async def test_exportar_e_importar(self):
+        self.c.lineas.crear("Vals")
+        archivo = await self._subir("Vals")
+        self.c.lineas.guardar("Vals", {"bpm": 96, "eventos": [
+            {"t": 1, "tipo": "escena", "escena": "Marea"}, {"t": 2, "tipo": "escena", "escena": "No existe"},
+            {"t": 3, "tipo": "cue", "lista": "Otra lista", "cue": "1"}]})
+        r = await self.cliente.get("/linea/exportar", params={"linea": "Vals"})
+        self.assertEqual(r.status, 200)
+        self.assertIn("Vals.zip", r.headers["Content-Disposition"])
+        datos = await r.read()
+        with zipfile.ZipFile(io.BytesIO(datos)) as zf:
+            self.assertEqual(sorted(zf.namelist()), ["canciones/" + archivo, "linea.json"])
+
+        # en «otra PC»: sin la canción en la carpeta
+        (self.ruta.parent / "canciones" / archivo).unlink()
+        r = await self.cliente.post("/linea/importar", data=datos)
+        self.assertEqual(r.status, 200, await r.text())
+        res = await r.json()
+        self.assertEqual(res["nombre"], "Vals (2)")
+        self.assertEqual(res["avisos"], ["la escena «No existe»", "la lista de cues «Otra lista»"])
+        self.assertEqual((self.ruta.parent / "canciones" / archivo).read_bytes(), WAV)
+        importada = self.c.lineas.linea("Vals (2)")
+        self.assertEqual((importada["audio"], importada["bpm"], len(importada["eventos"])), (archivo, 96, 3))
+        guardado = json.loads(self.ruta.read_text(encoding="utf-8"))
+        self.assertEqual(guardado["lineas"]["activa"], "Vals (2)", "queda guardada en el show")
+
+        # mismo nombre de archivo pero otro contenido: no se pisa, se guarda con su propia huella
+        otro = WAV + b"distinto"
+        (self.ruta.parent / "canciones" / archivo).write_bytes(otro)
+        r = await self.cliente.post("/linea/importar", data=datos)
+        nuevo = self.c.lineas.linea((await r.json())["nombre"])["audio"]
+        self.assertNotEqual(nuevo, archivo)
+        self.assertEqual((self.ruta.parent / "canciones" / archivo).read_bytes(), otro)
+        self.assertEqual((self.ruta.parent / "canciones" / nuevo).read_bytes(), WAV)
+
+        r = await self.cliente.get("/linea/exportar", params={"linea": "No hay"})
+        self.assertEqual(r.status, 404)
+        r = await self.cliente.post("/linea/importar", data=b"basura")
+        self.assertEqual(r.status, 400)
+
+    async def test_limpiar_canciones_sin_usar(self):
+        canciones = self.ruta.parent / "canciones"
+        self.c.lineas.crear("Uno")
+        en_uso = await self._subir("Uno", "uno.wav", WAV + b"1")
+        de_version = await self._subir("Uno", "vieja.wav", WAV + b"2")       # pisa a «uno»: queda en versiones
+        await self._subir("Uno", "uno.wav", WAV + b"1")
+        de_otro_show = "otro-0000000000.mp3"
+        (canciones / de_otro_show).write_bytes(b"ID3")
+        (self.ruta.parent / "otro show.json").write_text(json.dumps({"lineas": {"lineas": [{"audio": de_otro_show}]}}),
+                                                         encoding="utf-8")
+        suelta = "suelta-1111111111.ogg"
+        (canciones / suelta).write_bytes(b"OggS")
+        (canciones / "a-medias.wav.subiendo").write_bytes(b"x")              # subida en curso: no se toca
+        vieja = canciones / "rota.wav.subiendo"
+        vieja.write_bytes(b"x")
+        os.utime(vieja, (time.time() - 7200, time.time() - 7200))
+
+        r = await self.cliente.get("/linea/canciones/sin-usar")
+        res = await r.json()
+        self.assertEqual([a["archivo"] for a in res["archivos"]], ["rota.wav.subiendo", suelta])
+        self.assertEqual(res["bytes"], 5)
+        r = await self.cliente.post("/linea/canciones/limpiar")
+        res = await r.json()
+        self.assertEqual(sorted(res["movidas"]), ["rota.wav.subiendo", suelta])
+        self.assertTrue((canciones / "papelera" / suelta).is_file(), "se mueve, no se borra")
+        for queda in (en_uso, de_version, de_otro_show, "a-medias.wav.subiendo"):
+            self.assertTrue((canciones / queda).is_file(), queda)
+        r = await self.cliente.get("/linea/canciones/sin-usar")
+        self.assertEqual((await r.json())["archivos"], [])
 
 
 if __name__ == "__main__":

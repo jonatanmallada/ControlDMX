@@ -583,7 +583,13 @@ document.addEventListener("keydown", (e) => {
     if (v) { e.preventDefault(); mostrarVista(v); }
     return;
   }
-  if (e.key === "?" || e.key === "F1") { e.preventDefault(); $("atajos").showModal(); return; }
+  if (e.key === "?" || e.key === "F1") {
+    e.preventDefault();
+    if (document.querySelector("dialog[open]")) return;
+    // en la pestaña Línea, su propia ayuda (tiene muchos atajos propios)
+    (estado.vista === "linea" && $("li-ayuda-dialogo") ? $("li-ayuda-dialogo") : $("atajos")).showModal();
+    return;
+  }
   if (e.target.classList?.contains("fader")) return;
   if (e.key === "b" || e.key === "B") enviar({ tipo: "blackout", valor: !estado.blackout });
   if (estado.vista === "canales" && e.key === "ArrowRight") irAPagina(estado.pagina + 1);

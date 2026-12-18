@@ -259,6 +259,15 @@
       <button class="tecla" id="li-borrar">Borrar línea</button>
       <label class="tecla li-cargar" id="li-cargar" title="mp3, wav, ogg, m4a o flac (hasta 40 MB). Queda guardada en el show">♫ Cargar canción…<input type="file" id="li-archivo" accept=".mp3,.wav,.ogg,.oga,.m4a,.flac" hidden></label>
       <span class="li-cancion" id="li-cancion"></span>
+      <details class="li-mas" id="li-mas">
+        <summary class="tecla" title="Exportar, importar y limpiar canciones">Más ▾</summary>
+        <div class="li-mas-menu">
+          <button class="tecla" id="li-exportar" title="La línea y su canción en un .zip, para llevar el show a otra PC">⇩ Exportar línea (.zip)</button>
+          <label class="tecla" id="li-importar" title="Agrega una línea exportada (con su canción) a este show">⇧ Importar línea (.zip)…<input type="file" id="li-importar-archivo" accept=".zip,application/zip" hidden></label>
+          <button class="tecla" id="li-limpiar" title="Mueve a canciones\papelera\ los audios que no usa ninguna línea, ningún otro show ni ninguna versión guardada">Limpiar canciones sin usar…</button>
+        </div>
+      </details>
+      <button class="tecla li-ayuda-boton" id="li-ayuda-abrir" title="Atajos de teclado y ayuda (?)" aria-label="Ayuda">?</button>
     </div>
     <div class="li-transporte">
       <div class="li-botones">
@@ -274,6 +283,7 @@
       <div class="li-grilla">
         <label class="campo corto">BPM<input id="li-bpm" type="number" min="40" max="220" step="0.01"></label>
         <button class="tecla tap li-tap" id="li-tap" title="Tocá al ritmo de la canción mientras suena: saca el BPM y el primer golpe">TAP</button>
+        <button class="tecla li-detectar" id="li-detectar" title="Escucha la canción entera y propone el BPM y el primer golpe">♪ Detectar BPM</button>
         <label class="campo corto" title="Segundo del primer golpe del compás 1">Primer golpe s<input id="li-desfase" type="number" min="0" max="60" step="0.001"></label>
         <button class="tecla" id="li-golpe" title="El primer golpe es donde está el cursor">⌖ En el cursor</button>
         <label class="campo corto">Compás<select id="li-compas-sel"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select></label>
@@ -281,15 +291,17 @@
         <label class="campo check li-ajustar"><input type="checkbox" id="li-ajustar"> Ajustar a la grilla</label>
       </div>
       <div class="segmentos li-zoom" aria-label="Zoom">
-        <button id="li-alejar" title="Alejar (−)">−</button><button id="li-todo" title="Ver la canción entera">Todo</button><button id="li-acercar" title="Acercar (+)">+</button>
+        <button id="li-alejar" title="Alejar (−)">−</button><button id="li-todo" title="Ver la canción entera (0)">Todo</button><button id="li-acercar" title="Acercar (+)">+</button>
       </div>
     </div>
+    <div class="li-propuesta" id="li-propuesta" hidden></div>
     <div class="li-lienzo" id="li-lienzo">
       <canvas id="li-canvas" tabindex="0" aria-label="Línea de tiempo: forma de onda y eventos"></canvas>
       <div class="li-vacio" id="li-vacio"></div>
     </div>
     <p class="ayuda li-ayuda">Clic en la onda o la regla: mover el cursor · arrastrá un evento para moverlo (<kbd>Alt</kbd> = sin grilla) ·
-      doble clic en una pista: evento nuevo ahí · ruedita: desplazar · <kbd>Ctrl</kbd> + ruedita: zoom · <kbd>M</kbd> marca en el cursor</p>
+      doble clic en una pista: evento nuevo ahí · ruedita: desplazar · <kbd>Ctrl</kbd> + ruedita: zoom · <kbd>M</kbd> marca en el cursor ·
+      <kbd>?</kbd> todos los atajos</p>
   </section>
   <aside class="li-panel">
     <div class="cues-vivo-caja li-proximo" id="li-proximo"></div>
@@ -410,6 +422,48 @@
   </header>
   <p class="ayuda" style="padding:0 22px">Cada cambio se guarda solo. Volver a una versión también queda guardado, así que se puede rehacer.</p>
   <div class="versiones-lista" id="versiones-lista"></div>
+</dialog>
+
+<dialog class="mapeo li-ayuda-dialogo" id="li-ayuda-dialogo" aria-labelledby="li-ayuda-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Línea de tiempo</div><h2 id="li-ayuda-titulo">Atajos y ayuda</h2></div>
+    <button class="tecla" id="li-ayuda-cerrar">Cerrar</button>
+  </header>
+  <div class="li-ayuda-cuerpo">
+    <section>
+      <h3>Reproducir</h3>
+      <dl>
+        <dt><kbd>Espacio</kbd></dt><dd>Reproducir / pausa</dd>
+        <dt><kbd>Inicio</kbd> · <kbd>Fin</kbd></dt><dd>Al principio · al final</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Mover el cursor un golpe de la grilla (sin grilla: 0,1 s; con <kbd>Mayús</kbd>: 1 s; con <kbd>Alt</kbd>: libre)</dd>
+        <dt><kbd>Re Pág</kbd> · <kbd>Av Pág</kbd></dt><dd>Ir al evento anterior · siguiente (también <kbd>[</kbd> <kbd>]</kbd>)</dd>
+        <dt><kbd>R</kbd></dt><dd>Grabar en vivo (GO, escenas, ejecutores, blackout y cambios de BPM)</dd>
+        <dt><kbd>Enter</kbd></dt><dd>GO de la lista de cues</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Eventos</h3>
+      <dl>
+        <dt><kbd>M</kbd></dt><dd>Marcar el «Evento nuevo» en el cursor</dd>
+        <dt>Doble clic</dt><dd>En una pista: evento nuevo ahí</dd>
+        <dt>Arrastrar</dt><dd>Mover un evento (<kbd>Alt</kbd> = sin ajustar a la grilla)</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Con un evento elegido: lo corren</dd>
+        <dt><kbd>Supr</kbd></dt><dd>Borrar el evento elegido</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Dejar de elegirlo</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Vista</h3>
+      <dl>
+        <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Acercar / alejar alrededor del cursor</dd>
+        <dt><kbd>0</kbd></dt><dd>Ver la canción entera</dd>
+        <dt>Ruedita</dt><dd>Desplazar · con <kbd>Ctrl</kbd>: zoom donde está el mouse</dd>
+        <dt>Franja de arriba</dt><dd>La canción entera: tocala o arrastrala para ir a otra parte</dd>
+        <dt><kbd>?</kbd> · <kbd>F1</kbd></dt><dd>Esta ayuda</dd>
+        <dt><kbd>B</kbd></dt><dd>Blackout (en toda la consola)</dd>
+      </dl>
+    </section>
+  </div>
 </dialog>
 
 <dialog class="mapeo montajes-dialogo" id="montajes-dialogo" aria-labelledby="montajes-titulo">

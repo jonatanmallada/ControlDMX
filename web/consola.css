@@ -1225,3 +1225,40 @@ body.solo-3d #ventana-3d { display: none; }
 .li-fila.proximo { border-color: rgba(53,208,127,.55); border-style: dashed; opacity: 1; }
 .li-fila.elegido { border-color: var(--gel); background: rgba(255,61,127,.1); opacity: 1; }
 @media (max-width: 1300px) { .li-panel { width: 300px; } .li-reloj b { font-size: 24px; } }
+
+/* «Más ▾»: exportar, importar, limpiar canciones */
+.li-mas { position: relative; margin-left: auto; }
+.li-mas > summary { list-style: none; min-height: 34px; display: inline-flex; align-items: center; cursor: pointer; }
+.li-mas > summary::-webkit-details-marker { display: none; }
+.li-mas[open] > summary { border-color: var(--linea-2); color: var(--luz-1); }
+.li-mas-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; gap: 6px;
+  min-width: 270px; padding: 10px; border-radius: 10px; background: var(--chasis-2); border: 1px solid #08090b;
+  box-shadow: 0 12px 30px rgba(0,0,0,.6);
+}
+.li-mas-menu .tecla { justify-content: flex-start; min-height: 36px; text-align: left; font-size: 13px; }
+.li-mas-menu .tecla.activo { color: #ffd6d6; border-color: #7a2125; background: linear-gradient(#5a1a1d, #3d1113); }
+.tecla.li-ayuda-boton { min-width: 34px; min-height: 34px; padding: 0; font-weight: 700; }
+.li-grilla .tecla.li-detectar { color: #bfe9ff; }
+
+/* propuesta de «Detectar BPM» */
+.li-propuesta {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px;
+  background: rgba(76,195,255,.07); border: 1px solid rgba(76,195,255,.45); border-radius: 10px;
+}
+.li-propuesta[hidden] { display: none; }
+.li-prop-bpm { font-size: 20px; color: #bfe9ff; font-variant-numeric: tabular-nums; }
+.li-propuesta .ayuda { margin: 0; }
+.li-conf { font-weight: 600; }
+.li-conf.alta { color: #35d07f; } .li-conf.media { color: #ffc37a; } .li-conf.baja { color: #ff7b7b; }
+.li-propuesta .tecla { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.tecla.li-aceptar { background: linear-gradient(#2fa866, #1f7a49); border-color: #0f3d24; color: #fff; }
+
+/* ayuda de la pestaña */
+.li-ayuda-dialogo { width: min(860px, 94vw); }
+.li-ayuda-cuerpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 22px; padding: 0 22px 20px; }
+.li-ayuda-cuerpo h3 { margin: 6px 0 8px; font-size: 15px; color: var(--luz-1); }
+.li-ayuda-cuerpo dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: 13px; }
+.li-ayuda-cuerpo dt { white-space: nowrap; color: var(--tinta); }
+.li-ayuda-cuerpo dd { margin: 0; color: var(--tenue); }
+.li-ayuda-cuerpo kbd { font-size: 11px; padding: 0 5px; min-width: 0; }
