@@ -895,14 +895,70 @@ body.solo-3d .ejecutores { display: none; }
 /* medidor de velocidad del estrobo: la luz real al lado de un destello en pantalla */
 .bib-medir {
   margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--linea-2); border-radius: 10px;
-  background: var(--hundido); display: grid; grid-template-columns: 150px 1fr; gap: 10px 18px; align-items: center;
+  background: var(--hundido); display: grid; grid-template-columns: 170px 1fr; gap: 10px 18px; align-items: start;
 }
-.bib-medir .ayuda { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--tenue); line-height: 1.45; }
+.bib-medir .ayuda { margin: 0; font-size: 13px; color: var(--tenue); line-height: 1.45; }
 .bib-medir .ayuda b { color: var(--tinta); }
+.bib-medir .medir-puntos { grid-column: 1 / -1; }
+.medir-lado { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.medir-hz { color: var(--tenue); font-size: 13px; }
+.medir-hz .grande { font-size: 26px; font-weight: 700; color: var(--luz-1); }
+.medir-sugeridos, .medir-forma { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.medir-sugeridos input[type=range] { flex: 1; min-width: 140px; accent-color: var(--gel); }
+.medir-sugeridos input[type=number], .medir-forma select, .medir-pasos > li > select {
+  width: 80px; height: 32px; padding: 0 8px; font: inherit; color: var(--tinta);
+  background: var(--chasis-2); border: 1px solid var(--linea-2); border-radius: 6px;
+}
+.medir-pasos > li > select { width: auto; min-width: 200px; }
+.medir-forma input[type=range] { flex: 1; min-width: 200px; accent-color: var(--gel); }
+.medir-sugeridos .medido { border-color: var(--luz-1); color: var(--luz-1); }
+.medir-grande { min-width: 220px; min-height: 52px; font-size: 16px; touch-action: manipulation; user-select: none; }
+#med-formas { margin-top: 6px; }
 .medir-destello {
-  grid-row: span 3; width: 150px; height: 150px; border-radius: 50%; background: #15161a;
+  width: 150px; height: 150px; border-radius: 50%; background: #15161a;
   border: 2px solid var(--linea-2); transition: none;
 }
+/* pasos numerados de los asistentes (medir estrobo, balance de blanco) */
+.asis-pasos { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.45; }
+.asis-pasos > li::marker { color: var(--luz-1); font-weight: 700; }
+.asis-pasos > li > b:first-child { color: var(--tinta); }
+.asis-cabecera { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.asis-cabecera h3 { margin: 2px 0 0; font-size: 22px; font-weight: 600; }
+.asis-cabecera > :last-child { margin-left: auto; }
+.asis-cabecera .campo { min-width: 240px; }
+/* balance de blanco */
+.bib-balance {
+  padding: 14px 16px; border: 1px solid var(--gel); border-radius: 12px; background: var(--hundido);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.bib-balance .ayuda { font-size: 13px; color: var(--tenue); margin: 0; }
+.bib-balance .ayuda b { color: var(--tinta); }
+.bal-luces, .bal-nivel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.chip-check {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px; cursor: pointer;
+  background: var(--chasis-2); border: 1px solid var(--linea); font-size: 13px;
+}
+.chip-check small { color: var(--tenue); }
+.bal-comparar { max-width: 420px; margin-top: 8px; }
+#bal-comp-modo { margin-top: 6px; }
+.bal-cuerpo { display: grid; grid-template-columns: minmax(280px, 1.2fr) minmax(240px, 1fr); gap: 16px; margin-top: 8px; }
+.bal-barras { display: flex; flex-direction: column; gap: 8px; }
+.bal-barra { display: grid; grid-template-columns: 70px 1fr 48px; align-items: center; gap: 10px; }
+.bal-barra span { font-weight: 600; color: var(--c); }
+.bal-barra input { accent-color: var(--c); height: 30px; }
+.bal-barra b { font-variant-numeric: tabular-nums; text-align: right; }
+.bal-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.bal-ayudas { display: flex; flex-direction: column; gap: 12px; }
+.bal-pistas { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.bal-pistas i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.bal-kelvin { display: flex; flex-direction: column; gap: 6px; }
+.bal-muestras span { display: block; height: 46px; border-radius: 8px; border: 1px solid var(--linea-2); }
+.bal-kelvin input { accent-color: var(--luz-1); }
+.bib-balance .tecla.chica, .bib-medir .tecla.chica, .bib-color h3 .tecla.chica { font-size: 13px; min-height: 30px; }
+.bib-color h3 .tecla.chica { margin-left: 10px; vertical-align: middle; }
+.bib-balance .tecla:disabled { opacity: .45; cursor: default; }
+.prog-int-valor { margin-top: 4px; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .bal-cuerpo, .bib-medir { grid-template-columns: 1fr; } }
 .medir-destello.prendido { background: radial-gradient(circle, #fff 0 45%, #dfe8ff 70%, #9fb4ff); box-shadow: 0 0 40px #cfdcff; }
 .medir-fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .medir-fila > label { color: var(--tenue); font-size: 13px; min-width: 150px; }

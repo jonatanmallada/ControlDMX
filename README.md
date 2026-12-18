@@ -107,7 +107,47 @@ una sola mezcla de color (`controldmx/luz.py`; el 3D hace la misma cuenta al rev
   tu luz antes de usarlos.
 
 Pendiente de medir con las luces reales: velocidad del estrobo del Onica Proton (sin
-medición queda la estimación 1–20 Hz) y su balance de blanco (ganancias en 1).
+medición queda la estimación 1–20 Hz) y su balance de blanco (ganancias en 1). Para eso
+están los dos asistentes de abajo.
+
+### Calibrar con las luces reales (2026-12-18)
+
+Los dos asistentes manejan las luces reales por el programador. Al empezar sacan una foto
+de lo que cada luz tenía en el programador y al **Terminar** (o al salir de Biblioteca o
+cerrar la página) la devuelven tal cual (mensaje `prog_restaurar {luces: {n: valores}}`):
+la luz vuelve a lo que estaba haciendo.
+
+- **Balance de blanco** (Biblioteca › «Balance de blanco…», o el botón del tipo de luz):
+  elegís el tipo, qué luces de ese tipo se prenden y, si querés, una luz de **otro tipo**
+  para comparar (con su blanco ya corregido o con un blanco de N K). «Prender en blanco»
+  pone las luces en blanco (programa interno apagado, sin estrobo) con la ganancia de las
+  barras R/G/B/W/A **en vivo**; brillo de prueba 100/50/20 %; en luces con LED blanco,
+  «Sólo R+G+B» para igualar la mezcla. Hay pistas («verdoso: bajá Verde»…) y una muestra
+  de Kelvin en pantalla. «Guardar en el tipo de luz» escribe `fisico.ganancia` (validado
+  por el servidor como siempre: de 0 a 1; las que quedan en 1 no se escriben).
+- **Medir estrobo** (botón del tipo de luz, o Tramos › Medir velocidad): pasos numerados,
+  cinco **valores sugeridos** a lo largo del tramo de estrobo (en el Proton 4, 67, 130,
+  192 y 255; ✓ los ya medidos) y tres formas de contar: **tocar con cada destello**
+  (lentos), **contar N destellos** con cronómetro (Empezar en un destello, Listo en el
+  N-ésimo) o **igualar con el círculo** (rápidos). «Guardar» escribe el punto en el perfil
+  (`rangos[].hz`) y pasa solo al siguiente valor que falte.
+
+### Curva del dimmer en el programador
+
+La barra de **Intensidad** del programador va en **% de brillo** y muestra el valor DMX
+(«50 % · DMX 64»). En una luz con canal de intensidad el valor se calcula con la curva de
+su perfil (`fisico.curva_dimmer`), igual que las escenas (mensaje `prog_nivel {numeros,
+nivel}`); en el dimmer virtual se guarda el nivel y la curva se aplica al escalar los
+colores, como antes. **Compatibilidad**: en el programador sigue quedando el **valor
+DMX**, así que pasos de escena, paletas, looks de ejecutores y la «Foto de la salida»
+grabados antes salen exactamente igual; sólo cambia cómo se muestra su % (con la curva
+inversa) y lo que da la barra al moverla en un tipo de luz con curva suave.
+
+### Pan/tilt de 16 bits
+
+Si el perfil tiene `posicion.pan_fino` / `posicion.tilt_fino`, el 3D mueve la cabeza con
+grueso + fino / 255 (la misma cuenta que «Un solo punto»), y el pad de posición del
+programador manda los decimales al canal fino (antes sólo el grueso).
 
 ## Un solo punto (cabezas móviles)
 

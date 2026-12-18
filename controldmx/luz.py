@@ -17,7 +17,8 @@ Mezcla de color (``valores_luz``):
        por su ganancia (0 a 1), para que distintos PAR den el mismo blanco/color;
     4. **nivel**: con canal de intensidad va al dimmer (con la curva del perfil,
        ``fisico.curva_dimmer``: «lineal» o «cuadratica»); sin canal de intensidad los
-       colores se escalan (**dimmer virtual**).
+       colores se escalan (**dimmer virtual**). La barra de Intensidad del programador
+       también pasa por la curva (``dmx_de_nivel``; ver ``Consola.prog_nivel``).
 
 Estrobo (``dmx_para_hz``): las escenas piden destellos por segundo; si el tramo de
 estrobo tiene velocidades medidas (Biblioteca › Medir) se usa la medición, si no se
@@ -142,6 +143,20 @@ def curva(nivel: float, fisico: Optional[dict] = None) -> float:
     if nombre in ("cuadratica", "suave"):
         return nivel * nivel
     return nivel
+
+
+def nivel_de_dmx(valor: float, fisico: Optional[dict] = None) -> float:
+    """Lo contrario de ``curva``: valor DMX de un dimmer real (0..255) → nivel pedido 0..1.
+    Lo usa el programador para mostrar el % de un valor ya grabado (escenas, paletas)."""
+    x = _recortar(float(valor) / 255)
+    if (fisico or {}).get("curva_dimmer") in ("cuadratica", "suave"):
+        return math.sqrt(x)
+    return x
+
+
+def dmx_de_nivel(nivel: float, fisico: Optional[dict] = None) -> int:
+    """Nivel pedido 0..1 → valor DMX del canal de intensidad, con la curva del perfil."""
+    return int(round(curva(nivel, fisico) * 255))
 
 
 def valores_luz(atributos: Iterable[str], fisico: Optional[dict], rgb: tuple, nivel: float,

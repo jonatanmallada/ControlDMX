@@ -17,7 +17,7 @@
   "notas": [
     "Para recibir DMX el display tiene que mostrar la dirección (d001–d512). Los menús CL, CE, CP, CF, bEbE, R/G/B y Co son modos autónomos sin consola.",
     "Canal 6 en 0–49 deja el control manual de los canales 1 a 5; del 50 en adelante la luz corre su propio programa (las escenas nunca lo usan).",
-    "Sin LED blanco: el blanco sale de rojo + verde + azul a fondo. Si el blanco tira a un color, corregilo con la ganancia (Biblioteca › Corrección de color)."
+    "Sin LED blanco: el blanco sale de rojo + verde + azul a fondo. Si el blanco tira a un color, corregilo con el asistente Biblioteca › Balance de blanco."
   ],
   "modos": [
     {
@@ -32,7 +32,7 @@
           "rangos": [
             { "desde": 0, "hasta": 3, "nombre": "Sin estrobo", "tipo": "abierto" },
             { "desde": 4, "hasta": 255, "nombre": "Estrobo (lento → rápido)", "tipo": "estrobo",
-              "nota": "El manual no dice el sentido; normalmente lento → rápido. Medir con Biblioteca › Medir velocidad." }
+              "nota": "El manual no dice el sentido; normalmente lento → rápido. Medir con el asistente Biblioteca › Medir estrobo." }
           ]
         },
         {

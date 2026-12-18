@@ -38,7 +38,15 @@ function leer(e, atributo, celda = "") {
   // «inicio» = canal global (universo 2 empieza en 513); la salida en pantalla trae todos los universos
   const v = C.estado.salida[(e.inicio ?? e.direccion) - 1 + i] || 0;
   const r = (e.rangos[i] || []).find((x) => x.desde <= v && v <= x.hasta);
-  return { v, n: v / 255, tipo: r ? r.tipo : "", nombre: r ? r.nombre : "",
+  let n = v / 255;
+  if (atributo === "posicion.pan" || atributo === "posicion.tilt") {
+    // pan/tilt de 16 bits: el canal fino (misma parte de la luz) suma los decimales,
+    // igual que controldmx/apuntar.py (valor = grueso + fino / 255)
+    const celdaGrueso = e.canales[i].celda || "";
+    const f = e.canales.findIndex((c) => c.atributo === `${atributo}_fino` && (c.celda || "") === celdaGrueso);
+    if (f >= 0) n = (v + (C.estado.salida[(e.inicio ?? e.direccion) - 1 + f] || 0) / 255) / 255;
+  }
+  return { v, n, tipo: r ? r.tipo : "", nombre: r ? r.nombre : "",
            desde: r ? r.desde : 0, hasta: r ? r.hasta : 255, hz: r && r.hz ? r.hz : null,
            color: r && r.color ? r.color : "" };
 }

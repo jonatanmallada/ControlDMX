@@ -8,6 +8,7 @@ lo que se toca en una se ve en todas.
 import asyncio
 import json
 import logging
+import math
 import tempfile
 import time
 import weakref
@@ -28,7 +29,7 @@ from .ejecutores import Ejecutores, info as info_ejecutores
 from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
 from .humo import Humo
-from .luz import ATRIBUTOS_COLOR, curva, kelvin_a_rgb, mezclar, tramo_sin_efecto, visible
+from .luz import ATRIBUTOS_COLOR, curva, dmx_de_nivel, kelvin_a_rgb, mezclar, tramo_sin_efecto, visible
 from .motor import Motor
 from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
@@ -168,10 +169,50 @@ class Consola:
                     for i, c in enumerate(e["canales"]):
                         if c["atributo"] in ATRIBUTOS_COLOR and e["inicio"] - 1 + i < len(salida):
                             valores[f'{c["atributo"]}|{c.get("celda", "") or "*"}'] = salida[e["inicio"] - 1 + i]
+                fino = f"{atributo}_fino" if atributo in ("posicion.pan", "posicion.tilt") else None
                 if celda == "*":                   # para toda la luz: borra lo puesto por celda (p. ej. «Un solo punto»)
-                    for clave in [k for k in valores if k.startswith(f"{atributo}|")]:
+                    for clave in [k for k in valores if k.startswith(f"{atributo}|")
+                                  or (fino and k.startswith(f"{fino}|"))]:
                         del valores[clave]
-                valores[f"{atributo}|{celda}"] = int(round(valor))
+                if fino and any(c["atributo"] == fino and (celda == "*" or c.get("celda", "") == celda)
+                                for c in e["canales"]):
+                    # pan/tilt con canal fino (16 bits): los decimales del pad van al fino
+                    v = max(0.0, min(255.0, float(valor)))
+                    grueso = int(math.floor(v))
+                    valores[f"{atributo}|{celda}"] = grueso
+                    valores[f"{fino}|{celda}"] = int(round((v - grueso) * 255))
+                else:
+                    valores[f"{atributo}|{celda}"] = int(round(valor))
+        self._calcular_programador()
+
+    def prog_nivel(self, numeros, nivel: float) -> None:
+        """Barra de Intensidad del programador (nivel 0..1). En un dimmer real se manda
+        con la curva del perfil (fisico.curva_dimmer), igual que las escenas; en el dimmer
+        virtual se guarda el nivel y la curva se aplica al escalar los colores. Lo que
+        queda en el programador es siempre el valor DMX: escenas, paletas y looks
+        grabados antes no cambian."""
+        nivel = max(0.0, min(1.0, float(nivel)))
+        for e in self._equipos(numeros):
+            real = any(c["atributo"] == "intensidad" for c in e["canales"])
+            valor = dmx_de_nivel(nivel, e.get("fisico")) if real else nivel * 255
+            self.prog_poner([e["numero"]], "intensidad", valor)
+
+    def prog_restaurar(self, luces: dict) -> None:
+        """Deja el programador de esas luces como estaba (los asistentes de Biblioteca
+        sacan una foto al empezar): {numero: {"atributo|celda": valor} o None}."""
+        for n, valores in (luces or {}).items():
+            n = int(n)
+            if not valores:
+                self.programador.pop(n, None)
+                continue
+            limpio = {}
+            for clave, v in dict(valores).items():
+                atributo = str(clave).split("|")[0]
+                if "|" in str(clave) and atributo in ATRIBUTOS:
+                    limpio[str(clave)] = max(0, min(255, int(v)))
+            self.programador[n] = limpio
+        self.programador = {n: v for n, v in self.programador.items()
+                            if any(e["numero"] == n for e in self._resumen)}
         self._calcular_programador()
 
     def prog_apuntar(self, numeros, x: float, y: float, z: float) -> dict:
@@ -872,9 +913,13 @@ class Consola:
             self.guardar_show()
             await self.difundir({"tipo": "midi", "midi": self.show["midi"]})
             return
-        elif tipo in ("prog_poner", "prog_color", "prog_limpiar", "prog_apuntar"):
+        elif tipo in ("prog_poner", "prog_color", "prog_limpiar", "prog_apuntar", "prog_nivel", "prog_restaurar"):
             try:
-                if tipo == "prog_apuntar":
+                if tipo == "prog_nivel":
+                    self.prog_nivel(mensaje["numeros"], float(mensaje["nivel"]))
+                elif tipo == "prog_restaurar":
+                    self.prog_restaurar(dict(mensaje.get("luces") or {}))
+                elif tipo == "prog_apuntar":
                     r = self.prog_apuntar(mensaje["numeros"], mensaje["x"], mensaje["y"], mensaje["z"])
                     # a quien tocó: cuánto queda cada haz del punto (el 3D lo muestra en el aviso)
                     await origen.send_str(json.dumps({"tipo": "apuntado", "avisos": r["avisos"],
