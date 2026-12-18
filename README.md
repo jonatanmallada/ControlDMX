@@ -17,7 +17,31 @@ una consola profesional.
     público y mesas con mantel. Son decorativos: se eligen, mueven y giran como las estructuras.
   - **Gobos**: si el tipo de luz tiene canal `haz.gobo`, la mancha en el piso muestra un dibujo
     (uno por tramo del canal) y gira con `haz.gobo_giro`.
-  - **Calidad Básica / Alta** (barra del 3D): Básica saca sombras y detalle para notebooks lentas.
+  - **Calidad Auto / Básica / Alta / Ultra** (barra del 3D). **Auto** (de fábrica) la elige
+    según la tarjeta de video (integrada o Intel → Básica; dedicada → Alta; RTX 3060 o más,
+    RX 6700 o más, Apple M Pro/Max → Ultra) y una prueba de cuadros por segundo los primeros
+    segundos; queda recordada. Si el 3D anda a menos de 20 cuadros/s durante 6 s, baja sola un
+    nivel y avisa. Básica: sin sombras ni reflejo, piso satinado. Alta: sombras, reflejo del piso
+    a media resolución, niebla en los haces y halo en las lentes. Ultra: más focos con sombra y
+    más suaves, reflejo entero, halo y núcleo brillante en los haces.
+  - **Haces en el humo**: el control **Humo** decide cuánto se ven los haces en el aire (sin
+    humo, casi nada: sólo cerca de la lente y donde pegan). Más brillo por el medio del haz,
+    se apagan con la distancia y, en Alta/Ultra, niebla que se mueve despacio.
+  - **Piso, paredes y techo**: el piso refleja los haces y la pantalla LED (Alta/Ultra); las
+    luces pegan en las paredes y en el **techo** del lugar (Lugar › «Con techo»).
+  - **Ventana aparte** (proyector o 2.º monitor; si el navegador ya dio permiso de pantallas,
+    se abre en la otra pantalla), **Pantalla completa** (Esc vuelve) y **En la otra pantalla**
+    (si hay dos pantallas). En la ventana aparte y en pantalla completa la barra se esconde sola.
+  - **Con el mouse**: doble clic sobre una luz = la marca con contorno naranja y la elige en el
+    programador; doble clic en el vacío = vuelve a la vista del público; **rueda** sobre la
+    estructura u objeto elegido (o sobre una luz marcada) = sube o baja su altura (Shift: de a
+    2 cm); **mantener apretado 1 s** el piso = las cabezas elegidas apuntan ahí y siguen al mouse
+    hasta soltar. Al arrastrar, lo que se mueve se pega a la línea de los otros (guía punteada),
+    los truss se **enganchan punta con punta** (a escuadra o en línea, a la misma altura) y los
+    **subs se apilan** (se arrastra la pila entera) o se alinean al costado. **Alt** = suelto.
+  - **Escenario de truss con techo**: a dos aguas, plano, de arco o sin techo.
+  - **Pantalla LED con logo**: «Subir logo…» (PNG, JPG, WebP; se achica a 1024 px y se guarda
+    dentro del show), con o sin colores detrás. La pantalla tira su color al salón.
 - **Biblioteca** de equipos: crear y editar tipos de luz, importar perfiles de QLC+ y Open Fixture
   Library, medir la velocidad real del estrobo.
 - **Cues con GO**: listas de momentos por evento (boda, XV, obra) que en vivo se pasan con

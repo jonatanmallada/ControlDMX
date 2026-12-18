@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { OrbitControls } from "/web/vendor/three/OrbitControls.js";
 // estructuras de truss nuevas, objetos del salón, gobos y calidad (2026-12-18)
 import * as Obj from "/web/escenario-objetos.js";
+import * as Sala from "/web/escenario-sala.js";
 
 const C = window.ControlDMX;
 const $ = (id) => document.getElementById(id);
@@ -110,29 +111,8 @@ function programaInterno(nombre, t, velocidad) {
 const metal = new THREE.MeshStandardMaterial({ color: 0x5a5f6b, metalness: 0.6, roughness: 0.4 });
 const carcasa = new THREE.MeshStandardMaterial({ color: 0x26282e, metalness: 0.3, roughness: 0.55 });
 
-function materialHaz() {
-  return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color() }, uFuerza: { value: 0 }, uLargo: { value: LARGO_HAZ } },
-    vertexShader: `
-      varying float vZ; varying vec3 vNormal; varying vec3 vVista;
-      void main() {
-        vZ = position.z;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vNormal = normalize(normalMatrix * normal);
-        vVista = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor; uniform float uFuerza; uniform float uLargo;
-      varying float vZ; varying vec3 vNormal; varying vec3 vVista;
-      void main() {
-        float caida = pow(1.0 - clamp(vZ / uLargo, 0.0, 1.0), 1.7);
-        float centro = pow(abs(dot(vNormal, vVista)), 1.4);
-        gl_FragColor = vec4(uColor * uFuerza * caida * (0.15 + 0.85 * centro), 1.0);
-      }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-  });
-}
+// haz volumétrico (humo, distancia, niebla que se mueve): escenario-sala.js
+const materialHaz = () => Sala.materialHaz(LARGO_HAZ);
 
 // ---------------------------------------------------------------------- haz
 
@@ -194,7 +174,7 @@ class Haz {
 }
 
 const _origen = new THREE.Vector3(), _direccion = new THREE.Vector3();
-const fuerzaHumo = () => 0.05 + (esc ? esc.humo : 45) / 100 * 0.75;
+const fuerzaHumo = () => Sala.fuerzaHumo(esc ? esc.humo : 45);
 
 // -------------------------------------------------------------- rayos láser
 
@@ -1064,12 +1044,14 @@ function reconstruir() {
   luces = patch.map((e, k) => armarEquipo(e, k, soportes)).filter(Boolean);
   Obj.prepararGobos(luces, patch, leer);
   Obj.aplicarCalidad(renderer, mundo, esc.lugar);
+  Sala.alArmar();                                       // techo, piso, reflejo, halos, contornos
 }
 
 function iniciar() {
   if (iniciado) return;
   iniciado = true;
   const lienzo = $("lienzo");
+  Sala.detectarCalidad();                               // calidad automática según la tarjeta de video
   renderer = new THREE.WebGLRenderer({ antialias: Obj.calidad().antialias, powerPreference: "high-performance" });
   renderer.setPixelRatio(Obj.calidad().pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1082,7 +1064,13 @@ function iniciar() {
   controles.enableDamping = true;
   controles.maxPolarAngle = Math.PI * 0.495;
   activarArrastre();
-  window.ControlDMX._3d = { escena: () => escena, luces: () => luces, camara: () => camara, controles: () => controles, THREE };   // para diagnóstico
+  Sala.iniciar({
+    renderer, escena, camara, controles, rayo, lugarRefs,
+    esc: () => esc, mundo: () => mundo, luces: () => luces, tripodes: () => tripodes, tarimasObj: () => tarimasObj,
+    elegido: () => elegido, buscarElemento, reconstruir, pintarArmado, guardarPronto, ponerCamara, apuntarA,
+    apuntando: () => apuntando, punteroA, mostrarPanel, recalcularDesplazamientos, pisoEn, modoVista: () => modoVista,
+  });
+  window.ControlDMX._3d ={ escena: () => escena, luces: () => luces, camara: () => camara, controles: () => controles, THREE };   // para diagnóstico
   new ResizeObserver(ajustar).observe(lienzo);
   ajustar();
   reconstruir();
@@ -1155,7 +1143,7 @@ function cuadro() {
     }
   }
   Obj.animarObjetos(t);                                // pista, pantalla LED, público
-  renderer.render(escena, camara);
+  Sala.dibujar(t);                                     // reflejo del piso, halos y el cuadro
 }
 
 // ------------------------------------------------------- panel de armado
@@ -1215,6 +1203,7 @@ function pintarArmado() {
         ${campo("Ancho (m)", "lugar.ancho", L.ancho, 0.5)}${campo("Fondo (m)", "lugar.fondo", L.fondo, 0.5)}
         ${campo("Alto (m)", "lugar.alto", L.alto, 0.1)}
         <label class="campo check"><input type="checkbox" data-ruta="lugar.paredes" ${L.paredes !== false ? "checked" : ""}> Con paredes (destildar = al aire libre)</label>
+        <label class="campo check"><input type="checkbox" data-ruta="lugar.techo" ${L.techo !== false ? "checked" : ""} ${L.paredes === false ? "disabled" : ""}> Con techo (las luces pegan en él)</label>
       </div>
     </div>
     <div class="grupo-armado">
@@ -1554,6 +1543,7 @@ function activarArrastre() {
       const paso = ev.shiftKey ? 100 : 20;                             // 5 cm; Shift = 1 cm
       arrastrando.x = Math.round(Math.max(-ancho / 2 + 0.3, Math.min(ancho / 2 - 0.3, p.x + agarreDesde.dx)) * paso) / paso;
       arrastrando.z = Math.round(Math.max(-fondo / 2 + 0.3, Math.min(fondo / 2 - 0.3, p.z + agarreDesde.dz)) * paso) / paso;
+      Sala.imantar(arrastrando, ev.altKey);            // pegarse a los otros (Alt = libre)
     }
     mostrarMedida(arrastrando);
     if (!pendienteArrastre) {
@@ -1564,6 +1554,7 @@ function activarArrastre() {
   const soltar = () => {
     if (!arrastrando) return;
     arrastrando = null;
+    Sala.soltarArrastre();
     controles.enabled = true;
     renderer.domElement.style.cursor = "";
     mostrarMedida(null);
@@ -1719,7 +1710,7 @@ document.querySelectorAll("#calidad-3d [data-calidad]").forEach((b) => b.onclick
     C.avisar?.("Calidad cambiada; el suavizado de bordes se aplica la próxima vez que abras la consola");
   }
 });
-$("ventana-3d").onclick = () => window.open("/#solo-3d", "controldmx-3d", "width=1280,height=760");
+$("ventana-3d").onclick = () => Sala.abrirVentana();
 
 activo = C.estado.vista === "escenario";
 if (C.ultimoEstado) recibirEstado(C.ultimoEstado);

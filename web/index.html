@@ -314,11 +314,13 @@
           <button data-modo="show">Show</button><button data-modo="diseno">Diseño</button>
         </div>
         <button class="tecla" id="un-punto" title="Tocá el piso o la tarima y todas las cabezas elegidas apuntan ahí (Esc para salir)">Un solo punto</button>
-        <div class="segmentos" id="calidad-3d" title="Básica: para notebooks lentas (sin sombras, menos detalle) · Alta: sombras y bordes suaves">
-          <span class="rotulo-segmentos">Calidad</span><button data-calidad="basica">Básica</button><button data-calidad="alta">Alta</button>
+        <div class="segmentos" id="calidad-3d" title="Básica: para notebooks lentas (sin sombras ni reflejos) · Alta: sombras, reflejo del piso y niebla en los haces · Ultra: más sombras, más suaves, reflejo entero y resplandor">
+          <span class="rotulo-segmentos">Calidad</span><button data-auto>Auto</button><button data-calidad="basica">Básica</button><button data-calidad="alta">Alta</button><button data-calidad="ultra">Ultra</button>
         </div>
-        <label class="humo">Humo <input type="range" id="humo" min="0" max="100"></label>
-        <button class="tecla" id="ventana-3d" title="Abrir el 3D en otra ventana (segundo monitor)">Ventana aparte ↗</button>
+        <label class="humo" title="Cuánto humo hay en el salón: sin humo los haces casi no se ven en el aire, sólo donde pegan">Humo <input type="range" id="humo" min="0" max="100"></label>
+        <button class="tecla" id="ventana-3d" title="Abrir el 3D solo en otra ventana (proyector o segundo monitor)">Ventana aparte ↗</button>
+        <button class="tecla" id="otra-pantalla-3d" title="Pantalla completa en la otra pantalla conectada (proyector)" hidden>En la otra pantalla</button>
+        <button class="tecla" id="completa-3d" title="El 3D en pantalla completa (Esc vuelve)">Pantalla completa</button>
       </div>
       <div class="escena-cargando" id="escena-cargando">Preparando el escenario…</div>
       <div class="medida-3d" id="medida-3d" hidden></div>

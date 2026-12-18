@@ -34,6 +34,7 @@ from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
 from . import servidor_ritmo
 from . import servidor_linea
+from . import logos
 from .linea import Lineas
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
 from .protocolo import CANALES, UNIVERSOS
@@ -1230,6 +1231,7 @@ class Consola:
         app.router.add_get("/movil", lambda _p: web.FileResponse(RUTA_WEB / "movil.html"))   # celular / tablet
         app.router.add_static("/web/", RUTA_WEB)
         servidor_linea.rutas(self, app)                     # canciones de la línea de tiempo
+        logos.rutas(self, app)                              # logos de las pantallas LED del 3D
         if self.remoto is not None:
             self.remoto.enganchar(app)                      # OSC y VirtualDJ arrancan y paran con la consola
 
