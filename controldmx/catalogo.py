@@ -9,6 +9,8 @@ import json
 import unicodedata
 from pathlib import Path
 
+from .formas import completar_forma
+
 RUTA_CATALOGO = Path(__file__).resolve().parent.parent / "catalogo"
 _indice = None
 _firma = None
@@ -53,4 +55,5 @@ def traer_del_catalogo(identificador: str) -> dict:
     if not origen or not archivo or ".." in identificador or "\\" in identificador:
         raise ValueError("identificador inválido")
     ruta = RUTA_CATALOGO / origen / f"{archivo}.json"
-    return json.loads(ruta.read_text(encoding="utf-8"))
+    # los traídos antes de 2026-12-18 no tienen forma en el 3D: se deduce al traerlos
+    return completar_forma(json.loads(ruta.read_text(encoding="utf-8")), archivo.replace("__", "/"))

@@ -1,0 +1,26 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Chispero frío (máquina de chispas)",
+  "codigo": "",
+  "tipo": "otro",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "chispas"
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "Por seguridad no la maneja el botón de humo: va por su canal, como una luz."
+  ],
+  "modos": [
+    {
+      "nombre": "1 canal",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Altura de las chispas"
+        }
+      ]
+    }
+  ]
+}

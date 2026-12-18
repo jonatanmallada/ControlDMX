@@ -35,7 +35,10 @@ EJEMPLO = {
     },
 }
 
-LADOS = ("superior", "inferior")
+# «piso» (pedido 2026-12-18): uplight, la luz apoyada en el piso delante de esa posición de la
+# estructura (SEPARACION_PISO hacia donde mira la posición), de pie como la «superior».
+LADOS = ("superior", "inferior", "piso")
+SEPARACION_PISO = 0.6
 
 
 # Estructuras (pedido 2026-12-18): además del trípode con barra T,
@@ -290,7 +293,7 @@ def validar(esc: dict) -> dict:
         viejo = m.get("posicion") if isinstance(m.get("posicion"), str) else None
         lado = m.get("lado") or ("inferior" if viejo == "colgado" else "superior")
         if lado not in LADOS:
-            raise EscenarioInvalido(f"Equipo {numero}: el lado tiene que ser superior o inferior")
+            raise EscenarioInvalido(f"Equipo {numero}: el lado tiene que ser superior, inferior o piso")
         if isinstance(m.get("posicion"), (int, float)) and not isinstance(m.get("posicion"), bool):
             pos = int(m["posicion"])
         else:
@@ -383,7 +386,7 @@ def aplicar_escenografia(actual: dict, base: dict) -> dict:
 def lugar_libre(esc: dict) -> Optional[dict]:
     """Primer lugar libre (soporte, posición, lado) para montar una luz nueva."""
     usados = {(m["soporte"], m["posicion"], m["lado"]) for m in esc.get("montajes", {}).values()}
-    for lado in LADOS:
+    for lado in ("superior", "inferior"):           # al piso sólo si se pide
         for s in esc.get("soportes", []):
             for p in range(1, int(s.get("posiciones", 1)) + 1):
                 if (s["id"], p, lado) not in usados:

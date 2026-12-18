@@ -5,6 +5,7 @@
   "tipo": "cabeza_movil",
   "fuente": "Manual impreso «Pequeñas instrucciones de doble cabeza para uso», sección 4 «Función del canal DMX (15/22 canales)» (fotos del usuario, 2026-12-17)",
   "fisico": {
+    "forma": "doble_cabeza",
     "cabezas": 2,
     "caras_por_cabeza": 4,
     "por_cabeza": "cubo que gira sobre su eje: 4 caras, cada una con lente LED RGBW y tira dorada de estrobo; láser por la cara lateral",

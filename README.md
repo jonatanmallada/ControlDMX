@@ -18,6 +18,11 @@ una consola profesional.
   - **Gobos**: si el tipo de luz tiene canal `haz.gobo`, la mancha en el piso muestra un dibujo
     (uno por tramo del canal) y gira con `haz.gobo_giro`.
   - **Calidad Básica / Alta** (barra del 3D): Básica saca sombras y detalle para notebooks lentas.
+  - **Un modelo por tipo de equipo** (ver «Modelos 3D de los equipos» más abajo): cabezas spot,
+    wash y beam, escáner, derby, moonflower, bola espejada, estrobo, blinder, luz negra,
+    lámpara, máquina de humo / hazer / burbujas y chispero frío, cada uno con sus canales.
+  - **Uplight**: en Armar el lugar › Luces, lado **En el piso**: la luz queda apoyada en el piso
+    delante de esa posición de la estructura (60 cm hacia donde mira la posición).
 - **Biblioteca** de equipos: crear y editar tipos de luz, importar perfiles de QLC+ y Open Fixture
   Library, medir la velocidad real del estrobo.
 - **Cues con GO**: listas de momentos por evento (boda, XV, obra) que en vivo se pasan con
@@ -149,6 +154,40 @@ Si el perfil tiene `posicion.pan_fino` / `posicion.tilt_fino`, el 3D mueve la ca
 grueso + fino / 255 (la misma cuenta que «Un solo punto»), y el pad de posición del
 programador manda los decimales al canal fino (antes sólo el grueso).
 
+## Modelos 3D de los equipos
+
+Cada equipo se dibuja según su **forma** (`fisico.forma` del perfil; en Biblioteca, selector
+**Forma en el 3D**). Si el perfil no la trae, se deduce del tipo, del nombre y de los canales
+(`controldmx/formas.py`; el servidor la manda en el patch y `web/escenario-equipos.js` tiene
+la misma deducción de respaldo). Al importar de QLC+, Open Fixture Library, Freestyler o del
+catálogo la forma ya queda escrita en el perfil.
+
+| Forma | Cómo se ve y qué hace |
+|---|---|
+| `spot` | Base con display, yugo y cabeza larga con lente chica; haz de borde nítido que nace casi de un punto. Rueda de color (con **color partido**: entre dos colores pinta medio haz de cada uno), gobos proyectados, **prisma** (3/6/8 caras según el tramo, gira con `haz.prisma_giro`). |
+| `wash` | Cabeza ancha con lente de LED; haz suave y ancho que nace del tamaño de la lente; **zoom** entre `zoom_min_grados` y `zoom_max_grados`. |
+| `beam` | Cabeza compacta; haz finísimo e intenso que sale con el ancho de la lente y casi no se abre; prisma. |
+| `seguidor` | Cañón seguidor; sin canales de posición mira al frente. |
+| `doble_cara`, `doble_cabeza` | Los aparatos del usuario (Double-Face y la doble cabeza de dos cubos con láser). La doble cabeza se dibuja **sólo** si el perfil lo dice (o es el perfil `doble-cabeza-laser`, o tiene celdas «Cabeza 1» y «Cabeza 2»); antes toda cabeza móvil salía así. |
+| `escaner` | Caja con espejo que se mueve: el haz sale del espejo (pan y tilt chicos). |
+| `derby`, `moonflower`, `efecto` | Muchos haces que barren (derby), un abanico que gira (moonflower) o varias lentes (efecto). Giro con `efecto.velocidad`; colores de la luz o los propios del aparato. |
+| `bola_espejada` | Bola de espejitos con motor; si otra luz le apunta, tira puntitos de luz que recorren paredes, piso y techo. |
+| `estrobo` | Panel con reflector y tubo (o LED): destello corto al ritmo del tramo **medido** (o estimado 1–20 Hz) que ilumina el salón. |
+| `blinder` | 2 o 4 lámparas COB cálidas (más rojizas al bajar, como las halógenas). |
+| `uv` | Barra de luz negra (violeta). |
+| `lampara` | Dimmer / canal simple / pinspot: lata con lámpara cálida. |
+| `humo`, `hazer` | Caja con boquilla que **larga humo** (partículas livianas) cuando sube su canal; además el humo suma a la niebla del salón (haces más visibles) y se va de a poco. El hazer casi no hace nube pero sube más la niebla. |
+| `burbujas`, `chispas` | Burbujas que caen meciéndose; chispero frío con su columna de chispas y resplandor. |
+
+Deducción sin forma: cabeza móvil con gobo → spot; con zoom y sin gobo → wash; con prisma (o
+haz ≤ 6°) → beam; si no, spot (las palabras *beam*, *wash*, *spot*, *scanner*, *follow* del
+nombre mandan). En los demás tipos, por el nombre (*mirror ball*, *derby*, *moonflower*,
+*strobe*, *fog/smoke/humo*, *hazer*, *bubble*, *spark*, *blinder*, *UV*, *dimmer/pinspot*…)
+y si no, por los canales. La calidad **Básica** usa menos partículas, haces y puntitos.
+
+Perfiles genéricos nuevos para probar: cabeza spot, wash y beam, estrobo, escáner, derby,
+bola espejada, blinder 4 × COB y chispero frío (`biblioteca/generico/`).
+
 ## Un solo punto (cabezas móviles)
 
 En el **Escenario 3D**, el botón **Un solo punto**: tocá el piso o la tarima (en cualquier
@@ -167,6 +206,10 @@ montaje, `invertir_pan/tilt` y los recorridos `pan_grados` / `tilt_grados` del p
 - **Cuánto erró**: después de tocar, el aviso de arriba dice a cuántos metros del punto pasa
   cada haz con los valores DMX que salieron (el redondeo de 8 bits deja unos cm).
 - **Double-Face**: pega exacto; parada usa la cara wash para llegar al piso.
+- **Cabezas clásicas** (spot, wash, beam, seguidor): misma cuenta que la cara 1 de la
+  Double-Face (eje del tilt a 32 cm de la base, tilt 128 al techo, recorridos por defecto
+  540° × 270°): pegan exacto si el recorrido llega. Escáneres y efectos no se apuntan (aviso).
+- **Uplight** (lado «En el piso»): la cuenta usa el piso del punto donde está la luz.
 - **Doble cabeza con ejes inclinados** (`angulo_ejes_grados` = 30): cada cubo sólo tira haces
   en el plano perpendicular a su eje, y con los ejes a 30° los planos de los dos cubos se abren
   en X. Con un solo pan para los dos casi nunca pueden pegar juntos (sólo a la altura donde se

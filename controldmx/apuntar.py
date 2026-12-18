@@ -24,7 +24,11 @@ Modelos de cabeza (los mismos del 3D):
 - «doble_cara» (Double-Face): con tilt 128 la cara 1 mira al techo; tilt positivo la
   lleva hacia el público. Con 190° de tilt, parada no llega al piso con la cara 1: ahí
   apunta la cara 2 (wash), que mira para el otro lado. Cuenta exacta.
-- doble cabeza (cualquier otra cabeza móvil, como en el 3D): un pan para las dos y un
+- cabeza clásica («spot», «wash», «beam», «seguidor»; base + yugo + cabeza, desde
+  2026-12-18 la de cualquier cabeza móvil que no sea doble cara ni doble cabeza): misma
+  cuenta que la cara 1 de la Double-Face, eje del tilt a ALTURA_EJE sobre la base, tilt 128
+  al techo; recorridos por defecto 540° × 270°.
+- «doble_cabeza» (el aparato de dos cubos; forma en el perfil o deducida, ver formas.py): un pan para las dos y un
   tilt por cubo («Cabeza 1» a la izquierda, «Cabeza 2» a la derecha); cada cubo gira
   sobre un eje inclinado ``angulo_ejes_grados`` sobre la horizontal y tiene varias caras.
   Un cubo sólo puede tirar haces dentro del plano perpendicular a su eje: con los ejes
@@ -47,6 +51,8 @@ incluye ese redondeo.
 """
 
 import math
+
+from .formas import CABEZAS_CLASICAS, deducir_forma
 
 LADO_TRUSS = 0.29
 CABEZAS = ("Cabeza 1", "Cabeza 2")      # nombres de los cubos en el 3D (izquierda, derecha)
@@ -171,12 +177,25 @@ def colocacion(soporte: dict, montaje: dict, base: float = 0.0) -> tuple:
     cordón (altura + lado del truss) o colgada abajo, corrida hacia el público
     «desplazamiento_z» y girada «giro_posicion» según el tramo o el ángulo del aro.
     «base» = altura del piso donde está parada la estructura."""
-    from .escenario import punto_montaje
+    from .escenario import SEPARACION_PISO, punto_montaje
     s, m = soporte, montaje
     inferior = m.get("lado") == "inferior"
     giro_s = math.radians(s.get("giro", 0) or 0)
     giro_m = float(m.get("giro", 0) or 0)
     tipo = s.get("tipo") or "tripode"
+    if m.get("lado") == "piso":
+        # uplight: en el piso (altura «base»; pose() la corrige con el piso de ese punto),
+        # SEPARACION_PISO delante de la posición, hacia donde mira ella
+        if tipo == "torre":
+            dx, dz, giro_p = 0.0, 0.0, 0.0
+        elif "desplazamiento" in m and "desplazamiento_z" in m and "giro_posicion" in m:
+            dx, dz, giro_p = m["desplazamiento"], m["desplazamiento_z"] or 0, m["giro_posicion"] or 0
+        else:
+            dx, dz, giro_p = punto_montaje(s, int(m.get("posicion", 1) or 1))
+        gp = math.radians(float(giro_p))
+        local = _mv(_ry(giro_s), (float(dx) + SEPARACION_PISO * math.sin(gp), 0.0,
+                                  float(dz) + SEPARACION_PISO * math.cos(gp)))
+        return (s["x"] + local[0], base, s["z"] + local[2]), _ry(giro_s + math.radians(giro_m + float(giro_p)))
     if tipo == "torre":
         local = (0.0, float(m.get("altura", s["altura"])) - 0.1, (-1 if inferior else 1) * (LADO_TRUSS / 2 + 0.05))
         rot = _ry(giro_s + math.radians(giro_m) + (math.pi if inferior else 0.0))
@@ -204,6 +223,9 @@ def pose(escenario: dict, numero) -> tuple:
     s = next((x for x in escenario.get("soportes", []) if x["id"] == m.get("soporte")), None)
     if not s:
         return None
+    if m.get("lado") == "piso":                         # uplight: el piso de donde está la luz
+        (x, _, z), rot = colocacion(s, m, 0.0)
+        return (x, piso_en(escenario, x, z), z), rot
     return colocacion(s, m, piso_en(escenario, s["x"], s["z"]))
 
 
@@ -253,10 +275,21 @@ def compensar_inclinacion(pan: float, tilt: float, inclinacion: float) -> tuple:
 
 # ---------------------------------------------------------------- recorridos
 
-def _recorridos(fisico: dict) -> tuple:
-    doble_cara = fisico.get("forma") == "doble_cara"
-    return (float(fisico.get("pan_grados") or (540 if doble_cara else 360)),
-            float(fisico.get("tilt_grados") or (190 if doble_cara else 360)))
+ALTURA_EJE = 0.32          # eje del tilt de la Double-Face y de la cabeza clásica sobre la base (3D)
+# recorridos por defecto según la forma (los mismos de web\\escenario-equipos.js)
+RECORRIDOS = {"doble_cara": (540, 190), "doble_cabeza": (360, 360)}
+RECORRIDO_CLASICA = (540, 270)
+
+
+def forma_de(equipo: dict) -> str:
+    """Forma del 3D de una fila del patch: la que trae (``forma``) o la deducida."""
+    return equipo.get("forma") or deducir_forma(equipo, equipo.get("perfil", ""))
+
+
+def _recorridos(fisico: dict, forma: str = "") -> tuple:
+    forma = forma or fisico.get("forma") or ""
+    pan_d, tilt_d = RECORRIDOS.get(forma, RECORRIDO_CLASICA)
+    return (float(fisico.get("pan_grados") or pan_d), float(fisico.get("tilt_grados") or tilt_d))
 
 
 def _envolver(grados: float, recorrido: float) -> list:
@@ -496,7 +529,11 @@ def apuntar(equipos: list, escenario: dict, numeros, punto) -> dict:
         if not canal_pan or not tilts:
             continue
         fisico = e.get("fisico") or {}
-        pan_r, tilt_r = _recorridos(fisico)
+        forma = forma_de(e)
+        if forma not in ("doble_cara", "doble_cabeza") + CABEZAS_CLASICAS:
+            avisos.append(f"{e['nombre']}: «Un solo punto» no sabe apuntar esta luz (forma {forma or 'sin forma'})")
+            continue
+        pan_r, tilt_r = _recorridos(fisico, forma)
         p = pose_cabeza(escenario, e["numero"])
         if p is None:
             avisos.append(f"{e['nombre']}: no está montada en el escenario")
@@ -511,11 +548,14 @@ def apuntar(equipos: list, escenario: dict, numeros, punto) -> dict:
 
         rel = _mv(_t(rot), _restar(punto, posicion))          # el punto visto desde la luz
         v = {}
-        if fisico.get("forma") == "doble_cara":
+        if forma == "doble_cara" or forma in CABEZAS_CLASICAS:
             # cara 1 (beam) si llega; si no, la cara 2 (wash), que mira para el otro lado: con
-            # tilt de 190° la luz parada cubre arriba con una cara y abajo con la otra
-            d = _restar(rel, (0.0, 0.32, 0.0))
-            r = _doble_cara(d, pan_r, tilt_r) or _doble_cara(tuple(-x for x in d), pan_r, tilt_r)
+            # tilt de 190° la luz parada cubre arriba con una cara y abajo con la otra.
+            # La cabeza clásica (spot/wash/beam) es la misma cuenta con una sola cara.
+            d = _restar(rel, (0.0, ALTURA_EJE, 0.0))
+            r = _doble_cara(d, pan_r, tilt_r)
+            if r is None and forma == "doble_cara":
+                r = _doble_cara(tuple(-x for x in d), pan_r, tilt_r)
             if r is None:
                 avisos.append(f"{e['nombre']}: no llega a ese punto con su recorrido")
                 continue
@@ -593,9 +633,10 @@ def _pasos(dmx: float, fino: bool) -> list:
 def _errores_haz(escenario: dict, equipo: dict, valores: dict, punto) -> dict:
     """Metros entre el punto y el haz más cercano de cada cubo (o de la luz) con esos valores."""
     fisico = equipo.get("fisico") or {}
-    if fisico.get("forma") == "doble_cara":
+    forma = forma_de(equipo)
+    if forma == "doble_cara" or forma in CABEZAS_CLASICAS:
         return {"": min(distancia_a_haz(punto, *direccion_haz(escenario, equipo, valores, "", cara))
-                        for cara in (0, 1))}
+                        for cara in ((0, 1) if forma == "doble_cara" else (0,)))}
     caras = int(fisico.get("caras_por_cabeza", 4) or 4)
     return {celda: min(distancia_a_haz(punto, *direccion_haz(escenario, equipo, valores, celda, cara))
                        for cara in range(caras)) for celda in CABEZAS}
@@ -610,13 +651,15 @@ def direccion_haz(escenario: dict, equipo: dict, valores: dict, celda: str = "",
     fisico = equipo.get("fisico") or {}
     posicion, rot = pose_cabeza(escenario, equipo["numero"])
     montaje = escenario["montajes"][str(equipo["numero"])]
-    pan_r, tilt_r = _recorridos(fisico)
+    forma = forma_de(equipo)
+    pan_r, tilt_r = _recorridos(fisico, forma)
     inv_pan, inv_tilt = bool(montaje.get("invertir_pan")), bool(montaje.get("invertir_tilt"))
     pan = _de_dmx(_leer(valores, "posicion.pan"), pan_r, inv_pan)
     tilt = _de_dmx(_leer(valores, "posicion.tilt", celda), tilt_r, inv_tilt)
-    if fisico.get("forma") == "doble_cara":
+    if forma == "doble_cara" or forma in CABEZAS_CLASICAS:
+        # cabeza clásica: como la cara 1 de la Double-Face (tilt 128 = al techo)
         rp = _ry(math.radians(pan))
-        origen_l = (0.0, 0.32, 0.0)
+        origen_l = (0.0, ALTURA_EJE, 0.0)
         d_l = _mv(_mm(rp, _rx(-math.pi / 2 + math.radians(tilt))), (0.0, 0.0, 1.0 if cara % 2 == 0 else -1.0))
     else:
         lado = 1 if celda.endswith("2") else -1

@@ -11,6 +11,8 @@ guardarlo (las funciones que no se reconocen quedan como «otro»).
 import json
 import xml.etree.ElementTree as ET
 
+from .formas import completar_forma
+
 # ------------------------------------------------------------------ QLC+
 
 _QLC_PRESET = {
@@ -34,6 +36,9 @@ _QLC_GRUPO = {"Intensity": "intensidad", "Pan": "posicion.pan", "Tilt": "posicio
 _QLC_TIPO = {"Moving Head": "cabeza_movil", "Scanner": "cabeza_movil", "Color Changer": "par", "Dimmer": "par",
              "LED Bar (Beams)": "barra", "LED Bar (Pixels)": "barra", "Strobe": "estrobo", "Laser": "laser",
              "Smoke": "humo", "Hazer": "humo"}
+# el tipo de QLC+ que ya dice la forma en el 3D (controldmx/formas.py)
+_QLC_FORMA = {"Scanner": "escaner", "Flower": "moonflower", "Hazer": "hazer", "Smoke": "humo", "Strobe": "estrobo",
+              "Effect": "efecto"}
 
 
 def _sin_ns(etiqueta: str) -> str:
@@ -114,6 +119,8 @@ def desde_qlc(xml: str) -> dict:
                 fisico["tilt_grados"] = float(foco.get("TiltMax"))
         if lente is not None and lente.get("DegreesMax"):
             fisico["apertura_grados"] = float(lente.get("DegreesMax"))
+    if tipo_qlc in _QLC_FORMA:
+        fisico["forma"] = _QLC_FORMA[tipo_qlc]
     return _perfil(fabricante, modelo, _QLC_TIPO.get(tipo_qlc, "otro"), modos, fisico, "QLC+ (.qxf)")
 
 
@@ -128,6 +135,8 @@ _OFL_TIPO = {"Intensity": "intensidad", "Pan": "posicion.pan", "Tilt": "posicion
              "Speed": "efecto.velocidad", "Generic": "otro"}
 _OFL_CATEGORIA = {"Moving Head": "cabeza_movil", "Scanner": "cabeza_movil", "Color Changer": "par", "Dimmer": "par",
                   "Pixel Bar": "barra", "Strobe": "estrobo", "Laser": "laser", "Smoke": "humo", "Hazer": "humo"}
+_OFL_FORMA = {"Scanner": "escaner", "Barrel Scanner": "escaner", "Flower": "moonflower", "Hazer": "hazer",
+              "Smoke": "humo", "Strobe": "estrobo", "Blinder": "blinder", "Effect": "efecto"}
 
 
 def _ofl_atributo(cap: dict) -> str:
@@ -175,6 +184,9 @@ def desde_ofl(texto: str) -> dict:
             fisico["tilt_grados"] = float(str(cap["angleEnd"])[:-3]) - float(str(cap.get("angleStart", "0deg"))[:-3])
     categorias = d.get("categories", [])
     tipo = next((_OFL_CATEGORIA[c] for c in categorias if c in _OFL_CATEGORIA), "otro")
+    forma = next((_OFL_FORMA[c] for c in categorias if c in _OFL_FORMA), "")
+    if forma and tipo not in ("par", "barra", "laser"):
+        fisico["forma"] = forma
     # el JSON de OFL no trae el fabricante (va en la carpeta): queda «Importado» para editar
     fabricante = d.get("manufacturer", "") if isinstance(d.get("manufacturer"), str) else ""
     return _perfil(fabricante or "Importado", d.get("name", "Luz importada"), tipo, modos, fisico, "Open Fixture Library (.json)")
@@ -207,6 +219,7 @@ _FXT_PALABRAS = [
     (("color macro", "colour macro", "macro color", "macro de color"), "color.macro"),
     (("color wheel", "colour wheel", "rueda", "color", "colour", "couleur", "farbe"), "color.rueda"),
     (("iris",), "haz.foco"),
+    (("prism rot", "prism rotation", "rotacion prisma", "giro prisma", "prism spin"), "haz.prisma_giro"),
     (("prism", "prisma"), "haz.prisma"), (("zoom", "size", "tamano"), "haz.zoom"), (("focus", "foco"), "haz.foco"),
     (("reset", "control", "lamp", "lampara"), "control"),
     # «Vel. Programa», «Program speed»: primero la velocidad
@@ -326,9 +339,11 @@ def _rangos_limpios(rangos: list) -> list:
 def _perfil(fabricante, modelo, tipo, modos, fisico, origen) -> dict:
     if not modos:
         raise ValueError("el archivo no tiene modos DMX")
-    return {"fabricante": fabricante or "Importado", "modelo": modelo or "Luz importada", "codigo": "",
-            "tipo": tipo, "fuente": f"Importado de {origen}; revisar antes de usar", "fisico": fisico,
-            "notas": ["Perfil importado: revisá las funciones de cada canal."], "modos": modos}
+    perfil = {"fabricante": fabricante or "Importado", "modelo": modelo or "Luz importada", "codigo": "",
+              "tipo": tipo, "fuente": f"Importado de {origen}; revisar antes de usar", "fisico": fisico,
+              "notas": ["Perfil importado: revisá las funciones de cada canal."], "modos": modos}
+    # forma en el 3D (cabeza spot/wash/beam, estrobo, humo, derby…) deducida del nombre y los canales
+    return completar_forma(perfil)
 
 
 def importar(nombre_archivo: str, contenido) -> dict:

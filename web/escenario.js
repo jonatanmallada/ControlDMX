@@ -8,6 +8,8 @@ import * as THREE from "three";
 import { OrbitControls } from "/web/vendor/three/OrbitControls.js";
 // estructuras de truss nuevas, objetos del salón, gobos y calidad (2026-12-18)
 import * as Obj from "/web/escenario-objetos.js";
+// modelos de cabezas clásicas, estrobos, humo, derby, bola espejada… (2026-12-18)
+import * as Eq from "/web/escenario-equipos.js";
 
 const C = window.ControlDMX;
 const $ = (id) => document.getElementById(id);
@@ -202,7 +204,8 @@ class Haz {
 }
 
 const _origen = new THREE.Vector3(), _direccion = new THREE.Vector3();
-const fuerzaHumo = () => 0.05 + (esc ? esc.humo : 45) / 100 * 0.75;
+// el humo que largan las máquinas del show (escenario-equipos.js) se suma al del lugar
+const fuerzaHumo = () => 0.05 + Math.min(100, (esc ? esc.humo : 45) + Eq.humoExtra()) / 100 * 0.75;
 
 // -------------------------------------------------------------- rayos láser
 
@@ -999,6 +1002,15 @@ function armarSinPerfil(g) {
   return () => {};
 }
 
+// Ayudas que usan los modelos de escenario-equipos.js (lectura DMX, estrobo medido, color…)
+const ayudas = {
+  leer, colorLuz, hzEstrobo, hzEstimado, parpadeo, programaInterno, movimientoAutomatico, motor, signo, fuerzaHumo,
+  curva: (e, n) => (e.fisico && e.fisico.curva_dimmer === "cuadratica" ? n * n : n),
+  mundo: () => mundo, lugar: () => esc.lugar, modoVista: () => modoVista,
+  alturaPantalla: () => (renderer ? renderer.domElement.height : 700) / (2 * Math.tan(THREE.MathUtils.degToRad((camara ? camara.fov : 55) / 2))),
+};
+const SEPARACION_PISO = 0.6;                         // uplight: delante de la posición (escenario.py)
+
 function armarEquipo(e, k, soportes) {
   const m = esc.montajes[String(e.numero)];
   const s = m && soportes.find((x) => x.id === m.soporte);
@@ -1009,7 +1021,17 @@ function armarEquipo(e, k, soportes) {
   const giroSoporte = THREE.MathUtils.degToRad(s.giro || 0);
   let local;
   g.rotation.order = "YXZ";
-  if (s.tipo === "torre") {
+  if (m.lado === "piso") {
+    // uplight (pedido 2026-12-18): apoyada en el piso, delante de la posición, de pie;
+    // controldmx\apuntar.py (colocacion) repite esta cuenta
+    const gp = s.tipo === "torre" ? 0 : THREE.MathUtils.degToRad(m.giro_posicion || 0);
+    const dx = s.tipo === "torre" ? 0 : m.desplazamiento, dz = s.tipo === "torre" ? 0 : (m.desplazamiento_z || 0);
+    local = new THREE.Vector3(dx + SEPARACION_PISO * Math.sin(gp), 0, dz + SEPARACION_PISO * Math.cos(gp));
+    local.applyAxisAngle(new THREE.Vector3(0, 1, 0), giroSoporte);
+    g.position.set(s.x + local.x, pisoEn(s.x + local.x, s.z + local.z), s.z + local.z);
+    g.rotation.y = giroSoporte + gp + THREE.MathUtils.degToRad(m.giro || 0);
+    local = null;
+  } else if (s.tipo === "torre") {
     // torre: frente (superior) o dorso (inferior), a la altura de su nivel; la luz va de pie
     local = new THREE.Vector3(0, (m.altura ?? s.altura) - 0.1, (inferior ? -1 : 1) * (LADO_TRUSS / 2 + 0.05));
     g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro) + (inferior ? Math.PI : 0);
@@ -1022,16 +1044,27 @@ function armarEquipo(e, k, soportes) {
     g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro + (m.giro_posicion || 0));
     if (inferior) g.rotation.z = Math.PI;
   }
-  local.applyAxisAngle(new THREE.Vector3(0, 1, 0), giroSoporte);
-  g.position.set(s.x + local.x, s.base + local.y, s.z + local.z);
+  if (local) {
+    local.applyAxisAngle(new THREE.Vector3(0, 1, 0), giroSoporte);
+    g.position.set(s.x + local.x, s.base + local.y, s.z + local.z);
+  }
   const cuerpo = new THREE.Group(); g.add(cuerpo);
   let actualizar;
-  if (e.tipo === "par") { cuerpo.position.y = 0.16; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarPar(cuerpo, e); }
+  // Forma en el 3D (2026-12-18): la del perfil o la deducida (controldmx/formas.py, el servidor
+  // la manda en el patch; Eq.formaDe es el respaldo). La doble cabeza de dos cubos se dibuja
+  // sólo si el perfil lo dice (o es el perfil doble-cabeza-laser); las demás cabezas móviles
+  // son clásicas (spot / wash / beam).
+  const forma = e.perfil ? Eq.formaDe(e) : "";
+  if (forma === "doble_cara") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCara(cuerpo, e, m); }
+  else if (forma === "doble_cabeza") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCabeza(cuerpo, e, m); }
+  else if ((actualizar = Eq.armarModelo(forma, cuerpo, e, m, ayudas))) {
+    // la «inclinación» del montaje inclina todo el cuerpo (cabezas: «Un solo punto» cuenta con esto)
+    cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0);
+  }
+  else if (e.tipo === "par") { cuerpo.position.y = 0.16; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarPar(cuerpo, e); }
   else if (e.tipo === "laser") { cuerpo.position.y = 0.06; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarLaserFijo(cuerpo, e); }
   // cabezas móviles: la «inclinación» del montaje inclina todo el cuerpo (soporte en ángulo);
   // «Un solo punto» (controldmx\apuntar.py, pose_cabeza) cuenta con lo mismo
-  else if (e.tipo === "cabeza_movil" && e.fisico.forma === "doble_cara") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCara(cuerpo, e, m); }
-  else if (e.tipo === "cabeza_movil") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCabeza(cuerpo, e, m); }
   else if (e.tipo === "barra") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarBarra(cuerpo, e); }
   else actualizar = armarSinPerfil(cuerpo);
   mundo.add(g);
@@ -1055,7 +1088,7 @@ function reconstruir() {
   if (!iniciado || !esc) return;
   if (mundo) {
     escena.remove(mundo);
-    mundo.traverse((o) => { o.geometry?.dispose(); if (o.material && o.material !== metal && o.material !== carcasa) o.material.dispose?.(); });
+    mundo.traverse((o) => { o.geometry?.dispose(); if (o.material && o.material !== metal && o.material !== carcasa && !Eq.MATERIALES_COMPARTIDOS.has(o.material)) o.material.dispose?.(); });
   }
   $("rotulos-3d").innerHTML = "";
   mundo = new THREE.Group();
@@ -1301,7 +1334,8 @@ function pintarArmado() {
             <label class="campo">${torre ? "Nivel (1 = abajo)" : "Posición"}<select data-ruta="${r}.posicion" data-numero="1">${posiciones}</select></label>
             <label class="campo">Lado<select data-ruta="${r}.lado">
               <option value="superior" ${m.lado !== "inferior" ? "selected" : ""}>${torre ? "Frente" : "Superior (arriba)"}</option>
-              <option value="inferior" ${m.lado === "inferior" ? "selected" : ""}>${torre ? "Dorso" : "Inferior (colgada)"}</option></select></label>
+              <option value="inferior" ${m.lado === "inferior" ? "selected" : ""}>${torre ? "Dorso" : "Inferior (colgada)"}</option>
+              <option value="piso" ${m.lado === "piso" ? "selected" : ""} title="Apoyada en el piso delante de la posición, mirando hacia arriba">En el piso (uplight)</option></select></label>
             ${campo("Giro (°)", `${r}.giro`, m.giro, 5)}${campo("Inclinación (°)", `${r}.inclinacion`, m.inclinacion, 5)}
             ${e.tipo === "cabeza_movil" ? `
             ${campo("Inclinación base (0 techo · 90 horizontal)", `${r}.tilt_base`, m.tilt_base ?? 100, 5)}

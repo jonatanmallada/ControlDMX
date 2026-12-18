@@ -12,6 +12,7 @@ const NOMBRE_ATRIBUTO = {
   "color.macro": "Macro de color", "posicion.pan": "Pan (giro)", "posicion.pan_fino": "Pan fino",
   "posicion.tilt": "Tilt (inclinación)", "posicion.tilt_fino": "Tilt fino", "posicion.velocidad": "Velocidad de movimiento",
   "obturador": "Estrobo / obturador", "haz.gobo": "Gobo", "haz.gobo_giro": "Giro de gobo", "haz.prisma": "Prisma",
+  "haz.prisma_giro": "Giro de prisma",
   "haz.foco": "Foco", "haz.zoom": "Zoom / tamaño", "efecto.programa": "Programa automático",
   "efecto.velocidad": "Velocidad del programa", "laser.modo": "Láser: modo", "laser.patron": "Láser: figura",
   "laser.punto": "Láser: trazo/puntos", "laser.dibujo": "Láser: dibujo",
@@ -19,6 +20,20 @@ const NOMBRE_ATRIBUTO = {
 };
 const NOMBRE_TIPO = { par: "PAR / foco", cabeza_movil: "Cabeza móvil", barra: "Barra LED", estrobo: "Estrobo",
                       laser: "Láser", humo: "Máquina de humo", otro: "Otro" };
+// Forma en el 3D (fisico.forma; controldmx/formas.py). Vacío = la deduce el programa por el
+// tipo, el nombre y los canales (gobo → spot, zoom → wash, prisma → beam…).
+const FORMAS_3D = [
+  ["", "Automática (según tipo, nombre y canales)"],
+  ["spot", "Cabeza móvil spot (gobos)"], ["wash", "Cabeza móvil wash (haz ancho)"], ["beam", "Cabeza móvil beam (haz fino)"],
+  ["doble_cara", "Cabeza de doble cara (beam + wash)"], ["doble_cabeza", "Doble cabeza (dos cubos con láser)"],
+  ["escaner", "Escáner (espejo móvil)"], ["seguidor", "Cañón seguidor"],
+  ["derby", "Derby (haces que barren)"], ["moonflower", "Moonflower (abanico que gira)"],
+  ["bola_espejada", "Bola espejada"], ["efecto", "Efecto de varias lentes"], ["uv", "Luz negra (UV)"],
+  ["estrobo", "Estrobo"], ["blinder", "Blinder (lámparas COB)"],
+  ["humo", "Máquina de humo"], ["hazer", "Hazer (niebla fina)"], ["burbujas", "Máquina de burbujas"],
+  ["chispas", "Chispero frío"], ["lampara", "Lámpara / dimmer"],
+  ["par", "PAR"], ["barra", "Barra LED"], ["matrix", "Matrix LED"], ["laser", "Láser"],
+];
 const TIPOS_TRAMO = ["ninguno", "abierto", "cerrado", "estrobo", "intensidad", "programa", "manual", "posicion",
                      "fijo", "animado", "apagado", "normal", "puntos", "reinicio", "color"];
 // corrección de color por tipo de luz (fisico.ganancia, controldmx/luz.py)
@@ -141,6 +156,8 @@ function pintarEditor() {
       <label class="campo">Apertura del haz (°)<input type="number" data-f="apertura_grados" value="${p.fisico.apertura_grados ?? ""}"></label>
       <label class="campo">Giro pan (°)<input type="number" data-f="pan_grados" value="${p.fisico.pan_grados ?? ""}"></label>
       <label class="campo">Giro tilt (°)<input type="number" data-f="tilt_grados" value="${p.fisico.tilt_grados ?? ""}"></label>
+      <label class="campo" title="Qué dibujo usa el escenario 3D para esta luz">Forma en el 3D<select data-ft="forma">${FORMAS_3D.map(([v, n]) =>
+        `<option value="${v}" ${(p.fisico.forma || "") === v ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       ${(p.fisico.cabezas || 0) >= 2 ? `<label class="campo" title="Cuánto sube el eje de giro de cada cabeza sobre la horizontal (0 = derechos a los costados; 30 = cuerpo con lados a 60°)">Ejes de las cabezas (° sobre la horizontal)<input type="number" min="0" max="90" data-f="angulo_ejes_grados" value="${p.fisico.angulo_ejes_grados ?? ""}"></label>` : ""}
       <label class="campo ancho">Notas (una por línea)<textarea id="bib-notas" rows="3">${esc(p.notas.join("\n"))}</textarea></label>
     </section>

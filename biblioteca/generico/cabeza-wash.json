@@ -1,0 +1,136 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Cabeza móvil wash LED RGBW con zoom",
+  "codigo": "",
+  "tipo": "cabeza_movil",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "wash",
+    "pan_grados": 540,
+    "tilt_grados": 270,
+    "zoom_min_grados": 8,
+    "zoom_max_grados": 45,
+    "cantidad_leds": 19,
+    "estimado": [
+      "pan_grados",
+      "tilt_grados",
+      "zoom_min_grados",
+      "zoom_max_grados"
+    ]
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo)."
+  ],
+  "modos": [
+    {
+      "nombre": "13 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "posicion.pan",
+          "nombre": "Pan"
+        },
+        {
+          "n": 2,
+          "atributo": "posicion.pan_fino",
+          "nombre": "Pan fino"
+        },
+        {
+          "n": 3,
+          "atributo": "posicion.tilt",
+          "nombre": "Tilt"
+        },
+        {
+          "n": 4,
+          "atributo": "posicion.tilt_fino",
+          "nombre": "Tilt fino"
+        },
+        {
+          "n": 5,
+          "atributo": "posicion.velocidad",
+          "nombre": "Velocidad de movimiento"
+        },
+        {
+          "n": 6,
+          "atributo": "intensidad",
+          "nombre": "Dimmer"
+        },
+        {
+          "n": 7,
+          "atributo": "obturador",
+          "nombre": "Obturador",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Cerrado",
+              "tipo": "cerrado"
+            },
+            {
+              "desde": 8,
+              "hasta": 15,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 16,
+              "hasta": 131,
+              "nombre": "Estrobo lento → rápido",
+              "tipo": "estrobo"
+            },
+            {
+              "desde": 132,
+              "hasta": 255,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            }
+          ]
+        },
+        {
+          "n": 8,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 9,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 10,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 11,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 12,
+          "atributo": "haz.zoom",
+          "nombre": "Zoom (angosto → ancho)"
+        },
+        {
+          "n": 13,
+          "atributo": "control",
+          "nombre": "Reset",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 249,
+              "nombre": "Sin función",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 250,
+              "hasta": 255,
+              "nombre": "Reset",
+              "tipo": "reinicio"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

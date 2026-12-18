@@ -1,0 +1,27 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Bola espejada con motor DMX",
+  "codigo": "",
+  "tipo": "otro",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "bola_espejada",
+    "diametro_m": 0.4
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "Tira puntitos en el 3D cuando otra luz le apunta (un PAR o una cabeza con «Un solo punto»)."
+  ],
+  "modos": [
+    {
+      "nombre": "1 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "efecto.velocidad",
+          "nombre": "Giro del motor (quieto → rápido)"
+        }
+      ]
+    }
+  ]
+}

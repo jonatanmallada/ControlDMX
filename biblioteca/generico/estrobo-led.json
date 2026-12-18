@@ -1,0 +1,51 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Estrobo (2 canales: dimmer y velocidad)",
+  "codigo": "",
+  "tipo": "estrobo",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "estrobo"
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "La velocidad real se mide con la luz: Biblioteca › tramo de estrobo › Medir."
+  ],
+  "modos": [
+    {
+      "nombre": "2 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Dimmer"
+        },
+        {
+          "n": 2,
+          "atributo": "obturador",
+          "nombre": "Velocidad",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 5,
+              "nombre": "Sin destellos",
+              "tipo": "cerrado"
+            },
+            {
+              "desde": 6,
+              "hasta": 250,
+              "nombre": "Destellos lento → rápido",
+              "tipo": "estrobo"
+            },
+            {
+              "desde": 251,
+              "hasta": 255,
+              "nombre": "Encendido fijo",
+              "tipo": "abierto"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

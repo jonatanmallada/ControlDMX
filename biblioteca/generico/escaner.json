@@ -1,0 +1,252 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Escáner de espejo (pan, tilt, color, gobo)",
+  "codigo": "",
+  "tipo": "cabeza_movil",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "escaner",
+    "pan_grados": 170,
+    "tilt_grados": 90,
+    "apertura_grados": 12,
+    "estimado": [
+      "pan_grados",
+      "tilt_grados",
+      "apertura_grados"
+    ]
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "Los escáneres mueven un espejo, no la luz: «Un solo punto» no los apunta."
+  ],
+  "modos": [
+    {
+      "nombre": "5 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "posicion.pan",
+          "nombre": "Pan del espejo"
+        },
+        {
+          "n": 2,
+          "atributo": "posicion.tilt",
+          "nombre": "Tilt del espejo"
+        },
+        {
+          "n": 3,
+          "atributo": "color.rueda",
+          "nombre": "Rueda de color",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Blanco",
+              "tipo": ""
+            },
+            {
+              "desde": 10,
+              "hasta": 19,
+              "nombre": "Rojo",
+              "tipo": ""
+            },
+            {
+              "desde": 20,
+              "hasta": 29,
+              "nombre": "Rojo / Naranja",
+              "tipo": ""
+            },
+            {
+              "desde": 30,
+              "hasta": 39,
+              "nombre": "Naranja",
+              "tipo": ""
+            },
+            {
+              "desde": 40,
+              "hasta": 49,
+              "nombre": "Amarillo",
+              "tipo": ""
+            },
+            {
+              "desde": 50,
+              "hasta": 59,
+              "nombre": "Verde",
+              "tipo": ""
+            },
+            {
+              "desde": 60,
+              "hasta": 69,
+              "nombre": "Cian",
+              "tipo": ""
+            },
+            {
+              "desde": 70,
+              "hasta": 79,
+              "nombre": "Azul",
+              "tipo": ""
+            },
+            {
+              "desde": 80,
+              "hasta": 89,
+              "nombre": "Magenta",
+              "tipo": ""
+            },
+            {
+              "desde": 90,
+              "hasta": 99,
+              "nombre": "Violeta",
+              "tipo": ""
+            },
+            {
+              "desde": 100,
+              "hasta": 127,
+              "nombre": "Rojo / Azul (partido)",
+              "tipo": ""
+            },
+            {
+              "desde": 128,
+              "hasta": 255,
+              "nombre": "Giro arco iris lento → rápido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "atributo": "haz.gobo",
+          "nombre": "Gobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 8,
+              "hasta": 15,
+              "nombre": "Gobo 1",
+              "tipo": ""
+            },
+            {
+              "desde": 16,
+              "hasta": 23,
+              "nombre": "Gobo 2",
+              "tipo": ""
+            },
+            {
+              "desde": 24,
+              "hasta": 31,
+              "nombre": "Gobo 3",
+              "tipo": ""
+            },
+            {
+              "desde": 32,
+              "hasta": 39,
+              "nombre": "Gobo 4",
+              "tipo": ""
+            },
+            {
+              "desde": 40,
+              "hasta": 47,
+              "nombre": "Gobo 5",
+              "tipo": ""
+            },
+            {
+              "desde": 48,
+              "hasta": 55,
+              "nombre": "Gobo 6",
+              "tipo": ""
+            },
+            {
+              "desde": 56,
+              "hasta": 63,
+              "nombre": "Gobo 7",
+              "tipo": ""
+            },
+            {
+              "desde": 64,
+              "hasta": 71,
+              "nombre": "Gobo 1 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 72,
+              "hasta": 79,
+              "nombre": "Gobo 2 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 80,
+              "hasta": 87,
+              "nombre": "Gobo 3 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 88,
+              "hasta": 95,
+              "nombre": "Gobo 4 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 96,
+              "hasta": 103,
+              "nombre": "Gobo 5 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 104,
+              "hasta": 111,
+              "nombre": "Gobo 6 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 112,
+              "hasta": 119,
+              "nombre": "Gobo 7 sacudido",
+              "tipo": ""
+            },
+            {
+              "desde": 120,
+              "hasta": 255,
+              "nombre": "Ruleta de gobos",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "atributo": "obturador",
+          "nombre": "Obturador / dimmer",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Cerrado",
+              "tipo": "cerrado"
+            },
+            {
+              "desde": 8,
+              "hasta": 15,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 16,
+              "hasta": 131,
+              "nombre": "Estrobo lento → rápido",
+              "tipo": "estrobo"
+            },
+            {
+              "desde": 132,
+              "hasta": 255,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

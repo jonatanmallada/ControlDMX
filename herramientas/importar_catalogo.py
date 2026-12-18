@@ -23,6 +23,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 from controldmx.biblioteca import PerfilInvalido, leer_perfil  # noqa: E402
+from controldmx.formas import completar_forma  # noqa: E402
 from controldmx.importar import desde_freestyler, desde_ofl, desde_qlc, leer_pff  # noqa: E402
 
 CATALOGO = RAIZ / "catalogo"
@@ -66,6 +67,7 @@ def main():
             # la carpeta suele ser la marca: mejor que el «fabricante» del archivo cuando falta
             if perfil["fabricante"] in ("", "Importado"):
                 perfil["fabricante"] = archivo.parent.name.replace("_", " ")
+            completar_forma(perfil, archivo.stem)          # forma en el 3D (ya la pone importar; por las dudas)
             perfil["fuente"] = f"Catálogo «{origen}»: {archivo.name} (importado automáticamente; revisar antes de usar)"
             clave = f"{slug(perfil['fabricante'])}/{slug(perfil['modelo'])}-{len(perfil['modos'][0]['canales'])}ch"
             while clave in vistos:
