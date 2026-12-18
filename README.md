@@ -332,12 +332,34 @@ En la pestaña **Línea** (`Alt`+`9`) armás un show sincronizado con un tema, c
    el cursor el «Evento nuevo» del panel (una cue «siguiente» sigue sola a la anterior); doble
    clic en una pista crea uno ahí. Los eventos se arrastran, se editan en el panel y se borran con
    `Supr`.
-4. **Grilla:** poné el BPM (o tocá **TAP** al ritmo mientras suena) y el **primer golpe**
-   (⌖ toma el cursor). Con **Ajustar a la grilla**, marcar y arrastrar caen en golpes, medios o
-   cuartos (`Alt` mientras arrastrás = libre).
+4. **Grilla:** **♪ Detectar BPM** escucha la canción entera y propone el BPM y el primer golpe,
+   con su **confianza** (alta, media o baja: si es baja, revisalo con TAP). La grilla propuesta
+   se ve en celeste sobre la onda; si suena al doble o a la mitad, elegí **½** o **×2**, y
+   **✓ Usar este BPM** la aplica (y prende el ajuste a la grilla). También podés poner el BPM a
+   mano o tocar **TAP** al ritmo mientras suena, y el **primer golpe** (⌖ toma el cursor). Con
+   **Ajustar a la grilla**, marcar y arrastrar caen en golpes, medios o cuartos (`Alt` mientras
+   arrastrás = libre).
 5. **Grabar en vivo** (`R`): mientras suena, cada GO (`Enter` o el botón de Cues), escena,
-   ejecutor (un flash queda con lo que duró apretado) o blackout que toques queda marcado en ese
-   instante, venga del teclado, el mouse, el MIDI o el celular.
+   ejecutor (un flash queda con lo que duró apretado), blackout o **cambio de BPM** que toques
+   queda marcado en ese instante, venga del teclado, el mouse, el MIDI o el celular. Los toques
+   seguidos de TAP (menos de 2,5 s entre uno y otro) corrigen el mismo evento de BPM; el BPM
+   automático del micrófono no se graba, y lo que cambia una cue va con la cue.
+
+Atajos: `?` (o el botón **?**) muestra todos. Además de los de arriba: `Re Pág` / `Av Pág` (o
+`[` `]`) van al evento anterior / siguiente, `0` muestra la canción entera y `+` / `−` hacen
+zoom alrededor del cursor. Con el mouse sobre la línea se ve el tiempo (y el compás) en la
+regla y, sobre un evento, su detalle; mientras suena, los eventos que ya pasaron se ven más
+apagados.
+
+**Más ▾** (arriba a la derecha):
+
+- **Exportar línea (.zip)**: la línea con su canción, para llevarla a otra PC. **Importar
+  línea (.zip)** la agrega al show de esa PC (si ya hay una con ese nombre queda «Tema (2)») y
+  avisa qué listas de cues o escenas nombra que ese show no tiene.
+- **Limpiar canciones sin usar**: mueve a `shows\canciones\papelera\` los audios que no usa
+  ninguna línea, ningún otro show de la carpeta ni ninguna versión guardada (así deshacer sigue
+  andando). No borra nada: si hacía falta, se vuelve a poner a mano. Pide un segundo toque para
+  confirmar y muestra cuántos y cuánto pesan.
 
 Al reproducir (`Espacio`) la página le manda el reloj de la canción a la consola, que dispara cada
 evento cuando el tiempo lo cruza. Si **saltás** a otro momento no se dispara nada de golpe: se arma
@@ -346,8 +368,16 @@ vivo). Si cambiás de pestaña sigue sonando y disparando; si la pestaña se cie
 consola para y suelta los flashes. Como las cues, lo que la línea nunca nombra queda como estaba.
 
 Limitaciones: la canción suena en una sola pantalla a la vez (la que le da ▶); borrar una línea no
-borra su archivo de audio (lo pueden necesitar las versiones guardadas para deshacer); para copiar
-un show a otra PC hay que llevar también `shows\canciones\`.
+borra su archivo de audio (lo pueden necesitar las versiones guardadas para deshacer: para
+eso está «Limpiar canciones sin usar»). La consola no tiene «Guardar show como»: para copiar un
+show entero a otra PC hay que llevar el `.json` del show **y** `shows\canciones\`, o exportar
+cada línea con **Más ▾ › Exportar línea**. La detección de BPM supone un tempo fijo y lo lleva a
+85–170 BPM (un tema de 174 propone 87: elegí ×2); el primer golpe es el primero de la grilla
+donde ya suena la música, no necesariamente el «1» del compás.
+
+Para probar el detector sin música, en la consola del navegador (F12):
+`await ControlDMX.lineaBpm.probar(123.4, 0.37, 90)` arma 90 s de clicks a 123,4 BPM con el
+primer golpe en 0,37 s y devuelve el error (en las pruebas: 0 BPM y menos de 5 ms).
 
 ## ⚠ Láseres
 

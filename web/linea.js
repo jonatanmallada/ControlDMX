@@ -150,6 +150,9 @@ function pintarCabecera() {
   $("li-division").value = String(g.division ?? 1);
   $("li-ajustar").checked = !!g.grilla;
   for (const id of ["li-bpm", "li-desfase", "li-compas-sel", "li-division", "li-ajustar", "li-golpe", "li-tap"]) $(id).disabled = !borrador;
+  $("li-exportar").disabled = !borrador;
+  pintarDetectar();
+  if (propuesta && (propuesta.archivo !== archivoCargado || !borrador)) { propuesta = null; pintarPropuesta(); }
   $("li-vacio").hidden = !!borrador;
   $("li-vacio").innerHTML = `<div><b>Línea de tiempo</b><p>Creá una línea para una canción (ej.: <b>Vals de los novios</b>),
     cargale el audio y marcá en el tiempo las cues, escenas, ejecutores y blackouts.<br>
@@ -253,6 +256,138 @@ audio.addEventListener("loadedmetadata", () => {
   sucio = true;
 });
 audio.addEventListener("error", () => { if (audio.getAttribute("src")) { estadoAudio = "error"; pintarCabecera(); } });
+
+// ------------------------------------------------- detectar BPM y primer golpe
+// El análisis (web/linea-bpm.js) corre en un Worker sobre el mismo audio de la onda. Propone;
+// el operador acepta (o elige la mitad / el doble) y recién ahí cambia la grilla.
+
+let detector = null, idDetector = 0;
+let detectando = null;            // { archivo, avance } mientras analiza
+let propuesta = null;             // { archivo, bpm, primer, confianza, base }
+const cacheBpm = new Map();       // archivo → resultado
+
+function analizarBpm(mono, sr, avance) {
+  if (!detector) detector = new Worker("/web/linea-bpm.js");
+  const id = ++idDetector;
+  return new Promise((ok, mal) => {
+    const oir = (ev) => {
+      if (ev.data.id !== id) return;
+      if (ev.data.tipo === "avance") { if (avance) avance(ev.data.valor); return; }
+      detector.removeEventListener("message", oir);
+      if (ev.data.tipo === "listo") ok(ev.data.resultado); else mal(new Error(ev.data.texto));
+    };
+    detector.addEventListener("message", oir);
+    detector.postMessage({ id, mono, sr });
+  });
+}
+
+function pintarDetectar() {
+  const b = $("li-detectar");
+  b.disabled = !borrador || !picos || !!detectando;
+  b.textContent = detectando ? `♪ Analizando… ${detectando.avance} %` : "♪ Detectar BPM";
+}
+
+async function detectarBpm() {
+  if (!borrador) return;
+  if (!picos) { C.avisar(borrador.audio ? "Esperá a que termine de leer la canción" : "Primero cargá la canción"); return; }
+  if (detectando) return;
+  const archivo = archivoCargado;
+  if (cacheBpm.has(archivo)) { mostrarPropuesta(archivo, cacheBpm.get(archivo)); return; }
+  detectando = { archivo, avance: 0 };
+  pintarDetectar();
+  try {
+    const r = await analizarBpm(picos.mono, picos.sr, (v) => { if (detectando) { detectando.avance = v; pintarDetectar(); } });
+    if (!r) { C.avisar("No se encontraron golpes claros en la canción: marcá el BPM con TAP"); return; }
+    cacheBpm.set(archivo, r);
+    if (archivoCargado === archivo) mostrarPropuesta(archivo, r);
+  } catch (err) {
+    C.avisar(`No se pudo analizar la canción: ${err.message || err}`);
+  } finally {
+    detectando = null;
+    pintarDetectar();
+  }
+}
+
+function mostrarPropuesta(archivo, r) {
+  propuesta = { archivo, ...r, base: r.bpm };
+  pintarPropuesta();
+  sucio = true;
+}
+
+function pintarPropuesta() {
+  const caja = $("li-propuesta");
+  if (!propuesta || propuesta.archivo !== archivoCargado || !borrador) { caja.hidden = true; caja.innerHTML = ""; return; }
+  const p = propuesta, conf = Math.round(p.confianza * 100);
+  const nivel = p.confianza >= 0.6 ? "alta" : p.confianza >= 0.3 ? "media" : "baja";
+  const opciones = [[p.base / 2, "½"], [p.base, "×1"], [p.base * 2, "×2"]].filter(([b]) => b >= 40 && b <= 220);
+  caja.hidden = false;
+  caja.innerHTML = `
+    <span class="rotulo">Detectado</span>
+    <b class="li-prop-bpm">${p.bpm.toFixed(2)} BPM</b>
+    <span>primer golpe <b>${mmss(p.primer)}</b></span>
+    <span class="li-conf ${nivel}" title="Qué tan claros son los golpes de la canción">confianza ${conf} %${nivel === "baja" ? " · revisalo con TAP" : ""}</span>
+    <div class="segmentos chicos" title="Si se escucha al doble o a la mitad">${opciones.map(([b, t]) =>
+      `<button type="button" data-bpm="${b}" class="${Math.abs(b - p.bpm) < 0.001 ? "activo" : ""}">${t} ${(Math.round(b * 100) / 100)}</button>`).join("")}</div>
+    <span class="ayuda">La grilla propuesta se ve en celeste sobre la onda.</span>
+    <button class="tecla li-aceptar" data-a="aceptar">✓ Usar este BPM</button>
+    <button class="tecla" data-a="descartar">Descartar</button>`;
+  caja.querySelectorAll("[data-bpm]").forEach((b) => b.onclick = () => { p.bpm = Math.round(Number(b.dataset.bpm) * 100) / 100; pintarPropuesta(); sucio = true; });
+  caja.querySelector("[data-a=aceptar]").onclick = aceptarPropuesta;
+  caja.querySelector("[data-a=descartar]").onclick = () => { propuesta = null; pintarPropuesta(); sucio = true; };
+}
+
+function aceptarPropuesta() {
+  if (!propuesta || !borrador) return;
+  const p = propuesta, largo = 60 / p.bpm * (borrador.compas || 4);
+  let primer = p.primer;
+  while (primer > 60) primer -= largo;              // el primer golpe se guarda dentro del primer minuto
+  borrador.bpm = p.bpm;
+  borrador.desfase = redondear(Math.max(0, primer));
+  borrador.grilla = true;                           // para verla y que los eventos caigan en los golpes
+  propuesta = null;
+  pintarPropuesta();
+  cambiarGrilla("grilla", true);
+  pintarCabecera();
+  C.avisar("");
+}
+
+/** Pista de clicks (o con algo de «música») a un BPM conocido, para probar el detector. */
+function pistaDePrueba(bpm, primer = 0.5, segundos = 90, musica = false, sr = 11025) {
+  const n = Math.round(segundos * sr), d = new Float32Array(n), periodo = 60 / bpm;
+  let semilla = 12345;
+  const azar = () => { semilla = (semilla * 1103515245 + 12345) & 0x7fffffff; return semilla / 0x7fffffff * 2 - 1; };
+  for (let k = 0, t = primer; t < segundos; k++, t = primer + k * periodo) {
+    const i0 = Math.round(t * sr);
+    const largo = Math.round(sr * (musica ? 0.15 : 0.012));
+    for (let j = 0; j < largo && i0 + j < n; j++) {
+      const s = j / sr;
+      d[i0 + j] += musica
+        ? Math.sin(2 * Math.PI * (50 + 90 * Math.exp(-s * 35)) * s) * Math.exp(-s * 16) * 0.8      // bombo
+        : Math.sin(2 * Math.PI * 1000 * s) * Math.exp(-s / 0.002) * 0.8;                          // click
+    }
+    if (musica) {                                    // contratiempo de platillo y un acorde de fondo
+      const i1 = Math.round((t + periodo / 2) * sr);
+      for (let j = 0; j < sr * 0.04 && i1 + j < n; j++) d[i1 + j] += azar() * Math.exp(-j / sr / 0.01) * 0.3;
+    }
+  }
+  if (musica) for (let i = 0; i < n; i++) d[i] += 0.08 * Math.sin(2 * Math.PI * 220 * i / sr) + 0.02 * azar();
+  return d;
+}
+
+/** Prueba del detector con audio sintético: en la consola del navegador,
+ *  await ControlDMX.lineaBpm.probar(123.4, 0.37, 90). Devuelve el error en BPM y en el golpe. */
+async function probarDetector(bpm = 123.4, primer = 0.37, segundos = 90, musica = false) {
+  const sr = 11025, t0 = performance.now();
+  const r = await analizarBpm(pistaDePrueba(bpm, primer, segundos, musica, sr), sr);
+  if (!r) return { bpm, detectado: null };
+  const periodo = 60 / bpm;
+  let dif = ((r.primer - primer) % periodo + periodo) % periodo;
+  if (dif > periodo / 2) dif -= periodo;
+  return { bpm, detectado: r.bpm, error: Math.round(Math.abs(r.bpm - bpm) * 1000) / 1000,
+           primer, primerDetectado: r.primer, errorGolpe: Math.round(Math.abs(dif) * 1000) / 1000,
+           confianza: r.confianza, ms: Math.round(performance.now() - t0) };
+}
+C.lineaBpm = { probar: probarDetector, pista: pistaDePrueba, analizar: analizarBpm };
 
 // ------------------------------------------------------- subir una canción
 
@@ -365,7 +500,7 @@ function playPausa() {
 // instante: GO de las cues, escenas, ejecutores y blackout. Se mira el estado que manda la
 // consola, así sirve igual con el teclado, el mouse, el MIDI o el celular.
 
-const previo = { cue: undefined, escena: undefined, blackout: undefined, ejec: new Map() };
+const previo = { cue: undefined, escena: undefined, blackout: undefined, bpm: undefined, ejec: new Map() };
 let cueHasta = 0;                                 // lo que cambia por una cue no se graba aparte
 const flashesGrabando = new Map();               // ejecutor en flash apretado → su evento
 
@@ -399,6 +534,28 @@ function vigilarEscena(e) {
     grabar({ tipo: "escena", escena: activa ?? APAGAR });
   previo.escena = activa;
 }
+// BPM: el TAP de Escenas cambia el BPM en cada toque; los cambios seguidos (menos de 2,5 s entre
+// uno y otro) corrigen el mismo evento en vez de llenar la línea. El BPM automático (micrófono)
+// se mueve solo todo el tiempo: eso no se graba.
+let bpmGrabado = null;                            // { e, cuando } el último evento de BPM grabado
+function vigilarBpm(e) {
+  if (!e || typeof e.bpm !== "number") return;
+  const bpm = Math.round(e.bpm * 10) / 10, antes = previo.bpm;
+  previo.bpm = bpm;
+  if (antes === undefined || Math.abs(bpm - antes) < 0.05 || e.bpm_auto) return;
+  const ahoraMs = performance.now();
+  if (ahoraMs <= Math.max(propioHasta, cueHasta) || bpm < 40 || bpm > 220) return;
+  if (bpmGrabado && ahoraMs - bpmGrabado.cuando < 2500 && evento(bpmGrabado.e.id) && grabando && sonando()) {
+    bpmGrabado.e.bpm = bpm;
+    bpmGrabado.cuando = ahoraMs;
+    brillos.set(bpmGrabado.e.id, ahoraMs);
+    guardarPronto(); pintarLista(); sucio = true;
+    return;
+  }
+  const ev = grabar({ tipo: "bpm", bpm });
+  bpmGrabado = ev ? { e: ev, cuando: ahoraMs } : null;
+}
+
 function vigilarEjecutores(lista) {
   const libre = performance.now() > Math.max(propioHasta, cueHasta);
   for (const x of lista || []) {
@@ -881,6 +1038,21 @@ function dibujar() {
     }
   }
 
+  // grilla propuesta por «Detectar BPM» (celeste, sobre la onda) hasta que se acepte o descarte
+  if (propuesta && propuesta.archivo === archivoCargado) {
+    const pb = 60 / propuesta.bpm;
+    let cada = 1;
+    while (pb * cada * vista.escala < 5 && cada < 4096) cada *= 2;
+    const k0 = Math.max(0, Math.ceil((vista.inicio - propuesta.primer) / pb / cada) * cada);
+    ctx.strokeStyle = "rgba(76,195,255,.55)";
+    ctx.setLineDash([4, 3]);
+    for (let k = k0; propuesta.primer + k * pb <= fin; k += cada) {
+      const x = Math.round(tX(propuesta.primer + k * pb)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, g.yOnda); ctx.lineTo(x, g.yOnda + g.hOnda); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
   // regla de tiempo
   const p = pasoRegla(), sub = p / (p >= 1 && p !== 15 ? 5 : 2);
   ctx.strokeStyle = "rgba(255,255,255,.18)";
@@ -936,7 +1108,11 @@ function dibujar() {
           ctx.fillStyle = `${COLOR.ejecutor}40`;
           ctx.fillRect(x, y + h - 3, Math.max(2, e.duracion * vista.escala), 3);
         }
+        // mientras suena, lo que ya pasó queda más apagado: se ve de un vistazo qué viene
+        const pasado = sonando() && e.t < t - 0.05 && e.id !== elegido && brillo === 0;
+        if (pasado) ctx.globalAlpha = 0.45;
         chip(x, y, largo, h, COLOR[e.tipo], texto, e.id === elegido, brillo);
+        ctx.globalAlpha = 1;
         cajas.push({ id: e.id, x0: x - 4, x1: x + largo, y0: y, y1: y + h });
         if (e.id === elegido) {
           ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.setLineDash([3, 3]);
@@ -951,6 +1127,19 @@ function dibujar() {
   if (hover != null && hover > G && !arrastre) {
     ctx.strokeStyle = "rgba(255,255,255,.25)";
     ctx.beginPath(); ctx.moveTo(Math.round(hover) + 0.5, g.yRegla); ctx.lineTo(Math.round(hover) + 0.5, H); ctx.stroke();
+    // el tiempo (y el compás) donde está el mouse, en la regla
+    const th = ajustar(xT(hover));
+    let rotulo = mmss(th, 2);
+    if (borrador?.grilla && th >= (borrador.desfase || 0)) {
+      const golpes = Math.round((th - (borrador.desfase || 0)) / golpe() * 1000) / 1000, comp = borrador.compas || 4;
+      rotulo += `  ·  ${Math.floor(golpes / comp) + 1}.${Math.floor(golpes % comp) + 1}`;
+    }
+    const anchoR = ctx.measureText(rotulo).width + 10;
+    const xr = Math.min(W - anchoR - 2, Math.max(G + 2, hover + 6));
+    ctx.fillStyle = "rgba(12,13,16,.92)";
+    ctx.fillRect(xr, g.yRegla + 2, anchoR, ALTO_REGLA - 4);
+    ctx.fillStyle = "#eef0f4";
+    ctx.fillText(rotulo, xr + 5, g.yRegla + ALTO_REGLA / 2);
   }
   if (xc >= G - 1 && xc <= W + 1) {
     ctx.fillStyle = "#ff3d7f";
@@ -1041,7 +1230,11 @@ cv.addEventListener("pointermove", (ev) => {
   const { x, y } = pos(ev);
   hover = x;
   if (!arrastre) {
-    cv.style.cursor = y >= geo().yPistas && tocado(x, y) ? "grab" : x > G ? "pointer" : "default";
+    const id = y >= geo().yPistas ? tocado(x, y) : null;
+    cv.style.cursor = id ? "grab" : x > G ? "pointer" : "default";
+    const e = id && evento(id);
+    const titulo = e ? `${mmss(e.t)} · ${describir(e)}${e.nota ? ` · ${e.nota}` : ""}` : "";
+    if (cv.title !== titulo) cv.title = titulo;
     if (!sonando()) sucio = true;
     return;
   }
@@ -1124,6 +1317,75 @@ $("li-borrar").onclick = () => {
   C.enviar({ tipo: "linea_borrar", nombre: borrador.nombre });
 };
 $("li-cargar").addEventListener("click", (ev) => { if (!borrador) { ev.preventDefault(); C.avisar("Creá primero una línea de tiempo"); } });
+$("li-detectar").onclick = () => { detectarBpm(); $("li-detectar").blur(); };
+
+// ayuda
+function abrirAyuda() { if (!$("li-ayuda-dialogo").open) $("li-ayuda-dialogo").showModal(); }
+$("li-ayuda-abrir").onclick = () => { abrirAyuda(); $("li-ayuda-abrir").blur(); };
+$("li-ayuda-cerrar").onclick = () => $("li-ayuda-dialogo").close();
+
+// «Más»: exportar / importar una línea con su canción y limpiar canciones sin usar
+const cerrarMas = () => { $("li-mas").open = false; };
+document.addEventListener("pointerdown", (ev) => { if ($("li-mas").open && !$("li-mas").contains(ev.target)) cerrarMas(); });
+const megas = (b) => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
+
+$("li-exportar").onclick = () => {
+  cerrarMas();
+  if (!borrador) return;
+  // un enlace de descarga: el navegador guarda el .zip con el nombre de la línea
+  const a = document.createElement("a");
+  a.href = `/linea/exportar?linea=${encodeURIComponent(borrador.nombre)}`;
+  a.download = `${borrador.nombre.replace(/[\\/:*?"<>|]+/g, "_")}.zip`;
+  document.body.appendChild(a); a.click(); a.remove();
+  C.avisar(`Exportando «${borrador.nombre}»${borrador.audio ? " con su canción" : ""}…`);
+  setTimeout(() => C.avisar(""), 4000);
+};
+
+$("li-importar-archivo").addEventListener("change", async () => {
+  const f = $("li-importar-archivo").files[0];
+  $("li-importar-archivo").value = "";
+  cerrarMas();
+  if (!f) return;
+  if (!/\.zip$/i.test(f.name)) { C.avisar("Elegí el .zip que exportó «Exportar línea»"); return; }
+  C.avisar(`Importando «${f.name}»…`);
+  try {
+    const r = await fetch("/linea/importar", { method: "POST", body: f, headers: { "Content-Type": "application/zip" } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { C.avisar(d.error || `No se pudo importar (${r.status})`); return; }
+    C.avisar(d.avisos && d.avisos.length
+      ? `Importada «${d.nombre}». Este show no tiene: ${d.avisos.join(", ")}`
+      : `Importada «${d.nombre}»`);
+  } catch {
+    C.avisar("No se pudo importar: ¿se cerró la consola?");
+  }
+});
+
+let limpiarHasta = 0;
+$("li-limpiar").onclick = async () => {
+  const b = $("li-limpiar");
+  try {
+    if (performance.now() < limpiarHasta) {        // segundo toque: confirmado
+      limpiarHasta = 0;
+      const r = await fetch("/linea/canciones/limpiar", { method: "POST" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { C.avisar(d.error || `No se pudo limpiar (${r.status})`); return; }
+      C.avisar(d.movidas.length ? `${d.movidas.length} canción(es) (${megas(d.bytes)}) movidas a canciones\\papelera\\ (se pueden volver a poner a mano)` :"No había canciones sin usar");
+      cerrarMas();
+      return;
+    }
+    const r = await fetch("/linea/canciones/sin-usar");
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { C.avisar(d.error || `No se pudo revisar (${r.status})`); return; }
+    if (!d.archivos.length) { C.avisar("No hay canciones sin usar: todas las usa alguna línea, show o versión guardada"); cerrarMas(); return; }
+    limpiarHasta = performance.now() + 6000;
+    b.textContent = `Mover ${d.archivos.length} (${megas(d.bytes)}) a la papelera: tocá de nuevo`;
+    b.classList.add("activo");
+    b.title = d.archivos.map((a) => a.archivo).join("\n");
+    setTimeout(() => { b.textContent = "Limpiar canciones sin usar…"; b.classList.remove("activo"); b.title = "Mueve a canciones\\papelera\\ los audios que no usa ninguna línea, ningún otro show ni ninguna versión guardada"; }, 6000);
+  } catch {
+    C.avisar("No se pudo revisar la carpeta de canciones: ¿se cerró la consola?");
+  }
+};
 
 // grilla
 function cambiarGrilla(k, v) {
@@ -1190,6 +1452,20 @@ document.addEventListener("keydown", (ev) => {
   else if (k === "End") { hecho(); irA(duracion()); }
   else if (k === "+" || k === "=") { hecho(); zoomEn(1.5, tX(ahora())); }
   else if (k === "-") { hecho(); zoomEn(0.66, tX(ahora())); }
+  else if (k === "0") { hecho(); verTodo(); }
+  else if (k === "PageUp" || k === "PageDown" || k === "[" || k === "]") {
+    hecho();
+    if (!borrador || !borrador.eventos.length) return;
+    const evs = borrador.eventos, atras = k === "PageUp" || k === "[";
+    const i = elegido ? evs.findIndex((x) => x.id === elegido) : -1;
+    let e;
+    if (i >= 0) e = evs[i + (atras ? -1 : 1)];        // con uno elegido: el de al lado en la lista
+    else {
+      const t = ahora();
+      e = atras ? [...evs].reverse().find((x) => x.t < t - 0.0005) : evs.find((x) => x.t > t + 0.0005);
+    }
+    if (e) { elegirEvento(e.id); irA(e.t); }
+  }
   else if (k === "ArrowLeft" || k === "ArrowRight") {
     hecho();
     const signo = k === "ArrowLeft" ? -1 : 1;
@@ -1242,9 +1518,9 @@ setInterval(() => { if (pendiente && !arrastre && !tGuardar && !editandoPanel())
 
 window.addEventListener("dmx-estado", (ev) => {
   const m = ev.detail;
-  if (m.escenas) { escenas = m.escenas; vigilarEscena(m.escenas); }
+  if (m.cues) { cs = m.cues; vigilarCues(m.cues); }          // primero la cue: lo que ella cambia no se graba aparte
+  if (m.escenas) { escenas = m.escenas; vigilarEscena(m.escenas); vigilarBpm(m.escenas); }
   if (m.ejecutores) { ejecutores = m.ejecutores; vigilarEjecutores(m.ejecutores); }
-  if (m.cues) { cs = m.cues; vigilarCues(m.cues); }
   vigilarBlackout(m.blackout);
   recibir(m.lineas);
 });
@@ -1264,6 +1540,7 @@ window.addEventListener("dmx-escenas", (ev) => {
   const antes = JSON.stringify([escenas.lista?.map((x) => x.nombre), escenas.propias?.map((x) => x.nombre)]);
   escenas = ev.detail;
   vigilarEscena(escenas);
+  vigilarBpm(escenas);
   if (JSON.stringify([escenas.lista?.map((x) => x.nombre), escenas.propias?.map((x) => x.nombre)]) !== antes && !editandoPanel()) pintarEditor();
 });
 window.addEventListener("dmx-ejecutores", (ev) => {
@@ -1275,7 +1552,7 @@ window.addEventListener("dmx-vista", (ev) => { if (ev.detail === "linea") { medi
 // si el estado llegó antes de cargar este archivo
 if (C.ultimoEstado) {
   const m = C.ultimoEstado;
-  if (m.escenas) { escenas = m.escenas; previo.escena = m.escenas.activa ?? null; }
+  if (m.escenas) { escenas = m.escenas; previo.escena = m.escenas.activa ?? null; vigilarBpm(m.escenas); }
   if (m.ejecutores) { ejecutores = m.ejecutores; vigilarEjecutores(m.ejecutores); }
   if (m.cues) { cs = m.cues; vigilarCues(m.cues); }
   previo.blackout = m.blackout;

@@ -16,12 +16,19 @@ Línea de tiempo sincronizada con una canción (pedido 2026-12-18), como el time
     · pausa o silencio de la página más de ``SIN_AVISO`` s: se para y se sueltan los flashes.
 - Como las cues, funciona «con arrastre»: lo que la línea nunca nombra queda como estaba, y
   nunca toca el programador ni los faders.
+- Una línea se exporta con su canción en un .zip (``armar_zip`` / ``leer_zip``) y se importa en
+  otro show (``Lineas.importar``). El BPM y el primer golpe se detectan en el navegador
+  (web/linea-bpm.js).
 """
 
+import io
+import json
 import re
 import threading
 import time
 import uuid
+import zipfile
+from pathlib import Path
 from typing import Callable, Optional
 
 from .cues import APAGAR
@@ -44,6 +51,12 @@ ARCHIVO_AUDIO = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}\.(mp3|wav|ogg|oga|m4a|fla
 
 TIPOS_MENSAJE = ("linea_crear", "linea_elegir", "linea_renombrar", "linea_borrar", "linea_guardar",
                  "linea_tiempo")
+
+# Exportar / importar una línea con su canción (para llevarla a otra PC): un .zip con
+# «linea.json» ({formato, version, linea}) y «canciones/<archivo de audio>».
+FORMATO_EXPORTACION = "controldmx-linea"
+MAX_JSON_EXPORTADO = 4 * 1024 * 1024
+MAX_ZIP = MAX_AUDIO + MAX_JSON_EXPORTADO + 64 * 1024
 
 
 def audio_valido(extension: str, cabecera: bytes) -> bool:
@@ -74,6 +87,79 @@ def nombre_archivo_audio(original: str, resumen: str) -> str:
     tabla = str.maketrans("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunAEIOUUN")
     base = re.sub(r"[^a-z0-9]+", "-", (base or "cancion").translate(tabla).lower()).strip("-")[:40] or "cancion"
     return f"{base}-{resumen[:10]}{ext}"
+
+
+def nombres_de_audio(datos) -> set:
+    """Todos los nombres de archivo de audio que aparecen en un show (o una versión guardada),
+    a cualquier profundidad: así cuentan también las líneas guardadas dentro de montajes."""
+    vistos, pila = set(), [datos]
+    while pila:
+        x = pila.pop()
+        if isinstance(x, dict):
+            pila.extend(x.values())
+        elif isinstance(x, list):
+            pila.extend(x)
+        elif isinstance(x, str) and ARCHIVO_AUDIO.match(x):
+            vistos.add(x)
+    return vistos
+
+
+def armar_zip(linea: dict, audio: Optional[bytes]) -> bytes:
+    """El .zip para llevar una línea a otra PC: la línea y, si tiene, su canción."""
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w") as zf:
+        meta = {"formato": FORMATO_EXPORTACION, "version": 1,
+                "exportado": time.strftime("%Y-%m-%d %H:%M:%S"), "linea": linea}
+        zf.writestr("linea.json", json.dumps(meta, ensure_ascii=False, indent=1), compress_type=zipfile.ZIP_DEFLATED)
+        if linea.get("audio") and audio is not None:
+            # el audio ya viene comprimido: se guarda tal cual (más rápido, mismo tamaño)
+            zf.writestr(f"canciones/{linea['audio']}", audio, compress_type=zipfile.ZIP_STORED)
+    return salida.getvalue()
+
+
+def _leer_limitado(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limite: int) -> bytes:
+    if info.file_size > limite:
+        raise ValueError(f"«{info.filename}» es demasiado grande")
+    with zf.open(info) as f:                      # sin creerle al tamaño declarado
+        datos = f.read(limite + 1)
+    if len(datos) > limite:
+        raise ValueError(f"«{info.filename}» es demasiado grande")
+    return datos
+
+
+def leer_zip(datos: bytes) -> tuple:
+    """Lee un .zip exportado. Devuelve ``(linea, audio)``: la línea sin validar todavía (eso lo
+    hace ``Lineas.importar``) y ``(nombre, bytes)`` de la canción, o None si no trae."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(datos))
+    except zipfile.BadZipFile:
+        raise ValueError("el archivo no es un .zip de una línea de tiempo") from None
+    with zf:
+        try:
+            info = zf.getinfo("linea.json")
+        except KeyError:
+            raise ValueError("el .zip no trae «linea.json»: ¿es una línea exportada?") from None
+        try:
+            meta = json.loads(_leer_limitado(zf, info, MAX_JSON_EXPORTADO).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("«linea.json» está roto") from None
+        if not isinstance(meta, dict) or meta.get("formato") != FORMATO_EXPORTACION \
+                or not isinstance(meta.get("linea"), dict):
+            raise ValueError("el .zip no es una línea de tiempo de ControlDMX")
+        linea = meta["linea"]
+        audio = str(linea.get("audio") or "")
+        if not audio:
+            return linea, None
+        if not ARCHIVO_AUDIO.match(audio):
+            raise ValueError("nombre de archivo de audio inválido")
+        try:
+            info = zf.getinfo(f"canciones/{audio}")
+        except KeyError:
+            raise ValueError(f"el .zip no trae la canción «{audio}»") from None
+        sonido = _leer_limitado(zf, info, MAX_AUDIO)
+        if not audio_valido(Path(audio).suffix, sonido[:16]):
+            raise ValueError(f"«{audio}» no parece un archivo de audio de verdad")
+        return linea, (audio, sonido)
 
 
 # ----------------------------------------------------------------------- validación
@@ -248,6 +334,21 @@ class Lineas:
                 raise ValueError(f"no se pueden tener más de {MAX_LINEAS} líneas de tiempo")
             self.lineas.append(limpiar_linea({}, nombre))
             self.activa = nombre
+
+    def importar(self, datos: dict) -> str:
+        """Agrega una línea traída de otra PC. Si ya hay una con ese nombre, se numera
+        («Tema (2)»). Queda elegida. Devuelve el nombre con que quedó."""
+        base = limpiar_nombre((datos or {}).get("nombre") or "Línea importada")
+        with self._candado:
+            if len(self.lineas) >= MAX_LINEAS:
+                raise ValueError(f"no se pueden tener más de {MAX_LINEAS} líneas de tiempo")
+            nombre, k = base, 2
+            while self.linea(nombre) is not None:
+                sufijo = f" ({k})"
+                nombre, k = base[:40 - len(sufijo)].rstrip() + sufijo, k + 1
+            self.lineas.append(limpiar_linea(datos, nombre))
+            self.activa = nombre
+        return nombre
 
     def elegir(self, nombre: str) -> None:
         with self._candado:
