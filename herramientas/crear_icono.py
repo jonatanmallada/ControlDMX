@@ -5,6 +5,7 @@ librerías de imágenes: rasterizado propio con suavizado por supermuestreo.
 Genera:
   ControlDMX.ico      (16, 24, 32, 48, 64, 128 y 256 px, PNG adentro: Windows Vista en adelante)
   web/icono.png       (256 px, para la pestaña y la ventana de la consola)
+  web/icono-192.png y web/icono-512.png (para instalar la app desde Chrome o Edge)
 
     .venv\\Scripts\\python.exe herramientas\\crear_icono.py
 """
@@ -130,7 +131,10 @@ def main():
     imagenes = [(t, dibujar(t)) for t in tamanos]
     (RAIZ / "ControlDMX.ico").write_bytes(ico(imagenes))
     (RAIZ / "web" / "icono.png").write_bytes(imagenes[-1][1])
-    print("listo:", RAIZ / "ControlDMX.ico", "y web/icono.png")
+    # app instalable de Chrome / Edge (web/app.webmanifest pide 192 y 512 px)
+    for lado in (192, 512):
+        (RAIZ / "web" / f"icono-{lado}.png").write_bytes(dibujar(lado))
+    print("listo:", RAIZ / "ControlDMX.ico", "web/icono.png y web/icono-192/512.png")
 
 
 if __name__ == "__main__":

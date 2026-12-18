@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ControlDMX</title>
 <link rel="icon" type="image/png" href="/web/icono.png">
+<link rel="manifest" href="/web/app.webmanifest">
+<link rel="apple-touch-icon" href="/web/icono-192.png">
 <meta name="theme-color" content="#14161b">
 <link rel="stylesheet" href="/web/consola.css">
 <link rel="stylesheet" href="/web/ritmo.css">
@@ -44,6 +46,7 @@
   <button class="tecla" id="montajes-abrir" title="Montajes por salón: las luces, el 3D y los grupos de cada lugar"><span class="led" id="montajes-led"></span>Montajes</button>
 
   <div class="aviso" id="aviso" role="status"></div>
+  <button class="tecla" id="instalar-app" hidden title="Instalar ControlDMX como app: ventana propia e ícono en el escritorio y en el menú Inicio">⤓ Instalar app</button>
   <button class="tecla redonda" id="atajos-abrir" title="Atajos de teclado (?)" aria-label="Atajos de teclado">?</button>
   <div class="reloj" id="reloj"></div>
 </header>
@@ -542,6 +545,7 @@
 <script src="/web/midi.js"></script>
 <script src="/web/extras.js"></script>
 <script src="/web/prendido.js"></script>
+<script src="/web/instalar.js"></script>
 <script src="/web/montajes.js"></script>
 <script src="/web/conexion.js"></script>
 <script src="/web/ritmo.js"></script>

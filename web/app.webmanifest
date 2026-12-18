@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "ControlDMX",
+  "short_name": "ControlDMX",
+  "description": "Consola de iluminación DMX con escenario 3D en vivo",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#14161b",
+  "theme_color": "#14161b",
+  "icons": [
+    { "src": "/web/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/web/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Escenas", "url": "/#escenas", "icons": [{ "src": "/web/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Escenario 3D", "url": "/#escenario", "icons": [{ "src": "/web/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Cues", "url": "/#cues", "icons": [{ "src": "/web/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Programador", "url": "/#programador", "icons": [{ "src": "/web/icono-192.png", "sizes": "192x192" }] }
+  ]
+}

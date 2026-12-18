@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import math
+import mimetypes
 import tempfile
 import time
 import weakref
@@ -1461,6 +1462,10 @@ class Consola:
         app.router.add_get("/ws", self.ws)
         app.router.add_get("/", lambda _p: web.FileResponse(RUTA_WEB / "index.html"))
         app.router.add_get("/movil", lambda _p: web.FileResponse(RUTA_WEB / "movil.html"))   # celular / tablet
+        # app instalable (Chrome / Edge): el service worker va en la raíz para abarcar «/»
+        mimetypes.add_type("application/manifest+json", ".webmanifest")
+        app.router.add_get("/sw.js", lambda _p: web.FileResponse(
+            RUTA_WEB / "sw.js", headers={"Content-Type": "text/javascript", "Cache-Control": "no-cache"}))
         app.router.add_static("/web/", RUTA_WEB)
         servidor_linea.rutas(self, app)                     # canciones de la línea de tiempo
         logos.rutas(self, app)                              # logos de las pantallas LED del 3D
