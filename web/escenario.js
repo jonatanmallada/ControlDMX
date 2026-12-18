@@ -1120,7 +1120,13 @@ function pintarArmado() {
     `<option value="${escapar(s.id)}" ${s.id === sel ? "selected" : ""}>${escapar(s.nombre)}</option>`).join("");
   const escgs = C.ultimoEstado?.escenografias || { base: [], guardadas: [] };
   const NOMBRE_TIPO_SOP = { tripode: "Trípode T", torre: "Torre de truss", portico: "Pórtico de truss", ...Obj.NOMBRES_ESTRUCTURAS };
+  const montajeActual = C.ultimoEstado?.montajes?.actual;
   $("armado-contenido").innerHTML = `
+    <div class="grupo-armado">
+      <h3>Montaje del salón</h3>
+      <p class="ayuda">Luces, 3D y grupos de cada lugar. En uso: <b>${montajeActual ? escapar(montajeActual) : "sin guardar"}</b>.</p>
+      <button class="tecla" type="button" data-abrir-montajes>Montajes…</button>
+    </div>
     <div class="grupo-armado">
       <h3>Escenografía</h3>
       <p class="ayuda">Cargá un armado completo; tus luces se reubican solas en los lugares libres.</p>
@@ -1576,7 +1582,7 @@ function recibirEstado(m) {
   if (!m.escenario) return;
   // los canales, tramos (con su velocidad medida) y medidas del tipo de luz también cuentan:
   // si se edita el tipo en Biblioteca, el 3D se rearma
-  const nueva = JSON.stringify([m.escenario, m.escenografias,
+  const nueva = JSON.stringify([m.escenario, m.escenografias, m.montajes?.actual,
     m.patch.map((e) => [e.numero, e.nombre, e.direccion, e.universo, e.perfil, e.modo, e.canales, e.rangos, e.fisico])]);
   if (nueva === firma) return;
   firma = nueva;

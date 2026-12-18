@@ -210,6 +210,49 @@ En vivo: **GO** o la **barra espaciadora** pasa a la siguiente, **Retroceso** vu
 y ▶ en una cue salta directo. Lo que la cue no nombra queda como estaba, y el GO nunca toca el
 programador ni los faders. Se puede asignar GO y Atrás a un botón del **controlador MIDI**.
 
+## Montajes por salón
+
+Cada salón tiene sus luces. Un **montaje** guarda lo que cambia de un lugar a otro: el
+**patch**, el **escenario 3D** (lugar, tarimas, estructuras, objetos y dónde va cada luz), los
+**grupos** y las luces excluidas de Move in Black. Lo artístico del show (escenas propias, cues,
+ejecutores, efectos, paletas, MIDI, Al ritmo) no es del montaje: se queda siempre.
+
+Botón **Montajes** en la barra de arriba (también en Patch y en el panel del Escenario 3D):
+
+- **Guardar montaje**: guarda lo de ahora con un nombre («Salón Los Álamos», «Casa»…). Con el
+  nombre de uno existente lo reemplaza (pide confirmar).
+- **Cargar…**: muestra qué luz del montaje nuevo reemplaza a cada una de las de ahora, con el
+  motivo, y se puede cambiar a mano (o dejar «sin equivalente»). Al aceptar cambian las luces y el
+  3D y el show se adapta. Antes de cargar se guarda solo un **respaldo** del montaje de ahora
+  (quedan los últimos 5, abajo de la lista).
+- **Renombrar**, **Duplicar** y **Borrar** (pide confirmar).
+- El LED del botón: verde = el montaje en uso está guardado; rojo = tiene cambios sin guardar.
+
+Se guardan dentro del archivo del show (`montajes_guardados`), así que viajan con el show y
+entran en Versiones / Deshacer.
+
+**Cómo se elige la luz equivalente**, en orden: (a) mismo nombre; (b) mismo grupo y misma
+posición dentro del grupo, de izquierda a derecha; (c) mismo tipo de luz (PAR, cabeza móvil,
+barra, láser, humo…), primero el mismo modelo, después el mismo lado del escenario y lo más cerca
+posible; (d) familia parecida (PAR ↔ barra). Cada luz nueva se propone una sola vez.
+
+**Cómo se traducen los valores**: por función (el `atributo` de cada canal en `biblioteca\`), no
+por número de canal; así un PAR RGB de 3 canales reemplaza a uno RGBW de 8:
+
+- mismo modelo: todo tal cual;
+- RGB → RGBW: blanco = el mínimo de R, G y B (y se resta de los tres); RGBW → RGB: el blanco se suma;
+- sin dimmer en la nueva: los colores se escalan por la intensidad vieja; con dimmer en la nueva y
+  sin dimmer en la vieja: a fondo si la luz estaba prendida;
+- pan / tilt por grados reales si los dos perfiles dicen su recorrido (`fisico.pan_grados`,
+  `tilt_grados`), con canal fino si lo hay;
+- funciones por tramos (estrobo, programa, macro, gobo, láser): al tramo del mismo tipo de la
+  luz nueva, proporcional; si no hay uno equivalente se omite;
+- barras por píxel ↔ luz entera: la luz entera va a todos los píxeles; de una barra a una luz
+  entera manda el primer píxel.
+
+Se adaptan los pasos de las escenas propias, los looks y los efectos (luces elegidas y espejo por
+luz) de los ejecutores, las paletas y Move in Black. Las cues no nombran luces: no cambian.
+
 ## ⚠ Láseres
 
 Nunca apuntes un láser a la altura de los ojos del público. Algunos láseres **no se apagan por
