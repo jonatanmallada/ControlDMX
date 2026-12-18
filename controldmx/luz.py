@@ -158,6 +158,20 @@ def valores_luz(atributos: Iterable[str], fisico: Optional[dict], rgb: tuple, ni
     return salida
 
 
+def valores_escena(atributos: Iterable[str], fisico: Optional[dict], rgb: tuple, nivel: float,
+                   uv: float = 0.0) -> dict:
+    """Como valores_luz para las escenas automáticas, que piden además «luz negra» (uv 0..1)
+    en sus paletas. El color de la escena ya trae el violeta que la simula en una luz sin
+    LED UV (un PAR RGB solo la muestra violeta); con LED UV esa parte deja de salir por
+    R, G, B y va entera al UV. Los violetas de la escena suman UV como siempre."""
+    atributos = set(atributos)
+    uv = _recortar(float(uv))
+    if uv > 0 and "color.uv" in atributos:
+        rgb = tuple(x * (1.0 - uv) for x in rgb)
+        return valores_luz(atributos, fisico, rgb, nivel, uv=uv, uv_auto=True)
+    return valores_luz(atributos, fisico, rgb, nivel, uv_auto=True)
+
+
 def visible(valores: dict, fisico: Optional[dict] = None) -> tuple:
     """Lo contrario: color que se ve (R, G, B, puede pasar de 1) con esos canales
     {atributo: 0..255}, sin el dimmer. Es la misma cuenta que hace el 3D."""

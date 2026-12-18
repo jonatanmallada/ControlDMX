@@ -19,7 +19,7 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Optional
 
-from .escenas import _a_dmx_grados, _hsl, _rango, _rgb, azar
+from .escenas import _a_dmx_grados, _hsl, _rango, _rgb, azar, grados_cabeza
 from .grupos import ordenar, partir
 from .luz import ATRIBUTOS_COLOR, dmx_para_hz, hz_de_intensidad, mezclar, tramo_sin_efecto, valores_luz
 from .protocolo import CANALES_TOTALES
@@ -315,12 +315,13 @@ class Ejecutores:
                 elif accion in ("cabezas_publico", "cabezas_techo") and x["tipo"] == "cabeza_movil":
                     m = montajes.get(str(x["numero"]), {})
                     recorrido = x.get("fisico", {}).get("pan_grados" if atr == "posicion.pan" else "tilt_grados")
+                    # al público (tilt_base) o al techo (0), corregido por la inclinación del montaje
+                    pan_g, tilt_g = grados_cabeza(m if accion == "cabezas_publico" else {**m, "tilt_base": 0}, 0.0, 0.0)
+                    tope = (recorrido or 0) / 2 - 2
                     if atr == "posicion.pan" and recorrido:
-                        v = _a_dmx_grados(0, recorrido, m.get("invertir_pan", False))
+                        v = _a_dmx_grados(max(-tope, min(tope, pan_g)), recorrido, m.get("invertir_pan", False))
                     elif atr == "posicion.tilt" and recorrido:
-                        grados = m.get("tilt_base", 100) if accion == "cabezas_publico" else 0
-                        tope = recorrido / 2 - 2
-                        v = _a_dmx_grados(max(-tope, min(tope, grados)), recorrido, m.get("invertir_tilt", False))
+                        v = _a_dmx_grados(max(-tope, min(tope, tilt_g)), recorrido, m.get("invertir_tilt", False))
                 if v is not None:
                     objetivo[dmx] = max(0, min(255, int(round(v))))
         return objetivo

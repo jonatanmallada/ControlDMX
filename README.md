@@ -24,6 +24,34 @@ una consola profesional.
   la barra espaciadora.
 - **Controlador MIDI** (APC mini, nanoKONTROL2 o «aprender»), **Monitor** DMX, **deshacer**.
 
+## Paletas y transiciones de las escenas automáticas
+
+Cada una de las 30 escenas tiene su propia paleta (`PALETAS` en `controldmx/escenas.py`),
+pensada para su estilo: **tranquilas** con blancos cálidos en Kelvin, ámbar y pasteles
+(Atardecer dorado, Velas, Brasas, Glaciar); **románticas** en rojo, rosa y 1800–2200 K
+(Velas, Latido, Lounge neón); **bailables** saturadas en pares complementarios (Cumbia: ámbar
+contra celeste y fucsia contra verde); **electrónicas** con blanco frío y luz negra (Rave,
+Techno blanco, Pulso violeta, Ventisca); **latinas** (Cumbia, Selva, Carnaval, Fiesta
+tropical, Reggaetón) y **rock** (Choque, Fuego: rojo contra azul y blanco). Un color de
+paleta puede ser `#rrggbb`, `k3200` (blanco de esa temperatura) o `uv` (luz negra).
+
+- Todo pasa por la mezcla central: en una luz RGBW/RGBA/UV los blancos salen por el LED
+  blanco, los naranjas por el ámbar y la luz negra por el UV; en un **PAR RGB solo** (Proton)
+  los blancos se arman con R+G+B y la luz negra se ve violeta profundo.
+- Los colores se reparten entre las luces (pares que contrastan, degradés, mitades): nunca
+  quedan todas del mismo color salvo a propósito (subidas en unísono antes del golpe,
+  relámpagos y techno en blanco, y el blanco de «acento» en el 1 de cada compás).
+- **Transiciones según el tempo**: tranquilas con fundidos largos y un compás de fundido
+  (color, nivel y posición) al pasar de un momento al otro; rápidas con cambio en el golpe
+  y fundido de ¼ de tiempo; bailables con corte seco en el golpe y cambio de momento en el 1.
+- Los nombres viejos («Océano · Tranqui») siguen llevando a la misma escena.
+- **Cabezas inclinadas**: `tilt_base` del montaje ahora descuenta la **inclinación** (la misma
+  geometría de «Un solo punto» y del 3D, `apuntar.compensar_inclinacion`): la cabeza apunta
+  adonde apuntaría derecha. Exacto en la Double-Face y en cabezas de ejes derechos; en la
+  doble cabeza con ejes a 30° el plano de cada cubo gira con el cuerpo y queda un error que
+  ningún pan/tilt corrige (~12° con 25° de inclinación, antes ~25°). También lo usan los
+  botones «Cabezas al público / al techo» de los ejecutores.
+
 ## Barras LED y matrix por píxel
 
 En la Biblioteca hay perfiles genéricos de **barra LED de 8 y de 12 píxeles RGB** y de
