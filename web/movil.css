@@ -130,3 +130,17 @@ details.m-todas summary { padding: 12px 4px; color: var(--tenue); font-weight: 6
   .m-ejecutores { grid-template-columns: repeat(4, 1fr); }
   .m-cuerpo { padding: 14px 18px; }
 }
+
+/* instalar como app (movil-instalar.js) */
+.m-instalar { margin-left: 4px; width: 36px; height: 36px; flex: none; border-radius: 10px; border: 1px solid var(--linea);
+  background: var(--chasis-2); color: var(--tenue); font-size: 18px; line-height: 1; }
+.m-instalar.listo { color: var(--luz-2); border-color: var(--luz-2); }
+.m-hoja { width: min(440px, 94vw); max-height: 86vh; overflow: auto; padding: 18px 18px 14px; border-radius: 16px;
+  border: 1px solid var(--linea); background: var(--chasis); color: var(--tinta); }
+.m-hoja::backdrop { background: rgba(0,0,0,.6); }
+.m-hoja h2 { margin: 0 0 10px; font-size: 20px; }
+.m-hoja p, .m-hoja li { font-size: 15px; line-height: 1.45; }
+.m-hoja ol { padding-left: 20px; }
+.m-hoja code { word-break: break-all; background: var(--hundido); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+.m-hoja .m-chico { color: var(--tenue); font-size: 13px; }
+.m-hoja > .m-tecla { width: 100%; margin-top: 8px; }

@@ -9,6 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ControlDMX">
+<link rel="manifest" href="/web/movil.webmanifest">
+<link rel="apple-touch-icon" href="/web/icono-192.png">
 <link rel="stylesheet" href="/web/movil.css">
 </head>
 <body>
@@ -16,7 +19,14 @@
   <span class="m-led" id="m-led" title="Conexión con la consola"></span>
   <div class="m-vivo"><span class="m-rotulo">En vivo</span><strong id="m-escena">—</strong></div>
   <div class="m-bpm"><b id="m-bpm">—</b><span>BPM</span><i id="m-pulso"></i></div>
+  <button class="m-instalar" id="m-instalar" hidden title="Instalar como app" aria-label="Instalar como app">⤓</button>
 </header>
+
+<dialog class="m-hoja" id="m-hoja-instalar" aria-labelledby="m-instalar-titulo">
+  <h2 id="m-instalar-titulo">Tener ControlDMX como app</h2>
+  <div id="m-instalar-texto"></div>
+  <button class="m-tecla" id="m-instalar-cerrar">Listo</button>
+</dialog>
 
 <section class="m-rapidos">
   <button class="m-tecla m-tap" id="m-tap">TAP</button>
@@ -68,5 +78,6 @@
 
 <div class="m-aviso" id="m-aviso" role="status" hidden></div>
 <script src="/web/movil.js"></script>
+<script src="/web/movil-instalar.js"></script>
 </body>
 </html>

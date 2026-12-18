@@ -361,6 +361,8 @@ un salón.
 
 ## Instalación (Windows)
 
+**En el celular:** en la página del celular (código QR de **Remoto**) el botón **⤓** de arriba la deja como app. iPhone: Safari › Compartir › «Agregar a inicio». Android: menú ⋮ › «Agregar a la pantalla principal»; para que sea una app completa, Chrome pide una vez habilitar chrome://flags/#unsafely-treat-insecure-origin-as-secure con la dirección de la consola (la consola se sirve por la red de la casa sin https). El botón ⤓ muestra los pasos con la dirección para copiar.
+
 **Como app de Chrome o Edge:** con la consola abierta en el navegador aparece el botón **⤓ Instalar app** en la barra de arriba (o menú ⋮ › «Transmitir, guardar y compartir» › «Instalar ControlDMX»). Queda con ventana propia, ícono en el escritorio y en el menú Inicio, y accesos directos a Escenas, Escenario 3D, Cues y Programador (clic derecho en el ícono). La app necesita que la consola esté andando en la PC (el acceso directo de siempre la arranca).
 
 1. Instalá **Python 3.10 o más nuevo** desde [python.org](https://www.python.org/downloads/),
