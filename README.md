@@ -498,6 +498,13 @@ del equipo lo indica.
 .venv\Scripts\python.exe -m unittest discover -s pruebas
 ```
 
+## Colaborar
+
+ControlDMX lo hace [jonatanmallada](https://github.com/jonatanmallada). Para colaborar:
+[avisá un problema o pedí una mejora](https://github.com/jonatanmallada/ControlDMX/issues),
+o mandá tus cambios con un
+[pull request](https://github.com/jonatanmallada/ControlDMX/pulls).
+
 ## Créditos y licencias de terceros
 
 - Protocolo de la interfaz Bluetooth: [JL_SPP-ProtocolLib-DMX](https://github.com/Tom-Rfid/JL_SPP-ProtocolLib-DMX)
