@@ -233,7 +233,7 @@ class AlRitmo:
         if self.reposo and silencio:
             self.en_reposo = True
             self.r.ajuste_velocidad = 1.0
-            self.r.activar_escena(self.look_reposo())
+            self.r.activar_escena(self.look_reposo(), quien="Al ritmo (silencio)")
             return True
         bloque = int(self.r.golpe_en(ahora) // self.golpes)
         if self._bloque is None or bloque != self._bloque or self._cambio_por_drop:
@@ -267,7 +267,7 @@ class AlRitmo:
         audio = self.energia_tema(ahora)
         # un poco más rápido con temas fuertes, un poco más lento con los suaves
         self.r.ajuste_velocidad = round(0.85 + 0.3 * audio, 2) if audio is not None else 1.0
-        self.r.activar(nombre)
+        self.r.activar(nombre, quien="Al ritmo")
 
     # ------------------------------------------------------------------ looks
 

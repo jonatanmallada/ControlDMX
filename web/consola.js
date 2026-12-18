@@ -111,6 +111,7 @@ function recibir(m) {
     // el estado del enlace se junta siempre (el gráfico del Monitor guarda 2 minutos)
     if (m.interfaz) window.dispatchEvent(new CustomEvent("dmx-interfaz", { detail: m.interfaz }));
     if (m.interfaz) pintarInterfaz(m.interfaz);
+    if (m.prendido) window.dispatchEvent(new CustomEvent("dmx-prendido", { detail: m.prendido }));
     if (m.escenas) {
       if (window.ControlDMX.ultimoEstado) window.ControlDMX.ultimoEstado.escenas = m.escenas;
       window.dispatchEvent(new CustomEvent("dmx-escenas", { detail: m.escenas }));
@@ -123,7 +124,7 @@ function recibir(m) {
     avisar(m.texto);
     window.dispatchEvent(new CustomEvent("dmx-error", { detail: m.texto }));
   } else if (["paletas", "versiones", "perfil_importado", "conexion", "catalogo", "ritmo", "cues", "remoto",
-              "apuntado", "montaje_propuesta", "lineas", "linea_vivo"].includes(m.tipo)) {
+              "apuntado", "montaje_propuesta", "lineas", "linea_vivo", "prendido", "origen"].includes(m.tipo)) {
     window.dispatchEvent(new CustomEvent(`dmx-${m.tipo}`, { detail: m }));
   } else if (m.tipo === "midi") {
     window.dispatchEvent(new CustomEvent("dmx-midi", { detail: m.midi }));
@@ -224,6 +225,8 @@ function canalDeTira(i) { return estado.pagina * estado.porPagina + i + 1; }
 function armarBanco() {
   const cont = $("faders");
   cont.style.gridTemplateColumns = `repeat(${estado.porPagina}, minmax(0, 1fr))`;
+  soltadores.forEach((s) => s());           // se rearma el banco: nada queda apretado
+  soltadores.length = 0;
   cont.innerHTML = Array.from({ length: estado.porPagina }, () =>
     '<div class="tira"><div class="lectura"></div><div class="funcion"></div><div class="fader"></div>' +
     '<span class="salida"></span><div class="nombre"></div><div class="equipo-rotulo"></div>' +
@@ -255,8 +258,14 @@ function armarBanco() {
     flash.addEventListener("pointerup", soltar);
     flash.addEventListener("pointercancel", soltar);
     flash.addEventListener("lostpointercapture", soltar);
+    soltadores.push(soltar);
   });
 }
+// La ventana pierde el foco con un FLASH apretado (Alt+Tab, otra ventana encima): el
+// «soltar» del mouse puede no llegar nunca y el canal quedaba a fondo. Se suelta ya.
+const soltadores = [];
+window.addEventListener("blur", () => soltadores.forEach((s) => s()));
+document.addEventListener("visibilitychange", () => { if (document.hidden) soltadores.forEach((s) => s()); });
 
 function totalPaginas() { return Math.ceil(estado.canales / estado.porPagina); }
 

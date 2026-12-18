@@ -282,13 +282,13 @@ class Cues:
         entrada, salida = cue["entrada"], cue["salida"]
         if escena == APAGAR:
             if r.activa is not None:
-                r.detener_cola()
-                r.detener(entrada, salida)
+                r.detener_cola(quien=f"cue {cue['numero']}")
+                r.detener(entrada, salida, quien=f"cue {cue['numero']}")
         elif escena:
             if r.activa is None or r.activa.nombre != r._nombre_actual(escena):
                 try:
-                    r.detener_cola()
-                    r.activar(escena, entrada, salida)
+                    r.detener_cola(quien=f"cue {cue['numero']}")
+                    r.activar(escena, entrada, salida, quien=f"cue {cue['numero']}")
                 except ValueError:
                     avisos.append(f"Cue {cue['numero']}: no existe la escena «{escena}»")
         if bpm:
@@ -307,8 +307,8 @@ class Cues:
                 # un ejecutor de escena es un disparo: sólo si la cue no pone otra escena
                 if prender and not saltando and not escena and e.datos.get("nombre"):
                     try:
-                        r.detener_cola()
-                        r.activar(e.datos["nombre"], entrada, salida)
+                        r.detener_cola(quien=f"cue {cue['numero']}")
+                        r.activar(e.datos["nombre"], entrada, salida, quien=f"cue {cue['numero']}")
                     except ValueError:
                         avisos.append(f"Cue {cue['numero']}: el ejecutor {n} tiene una escena que no existe")
             else:

@@ -559,6 +559,26 @@ Nunca apuntes un láser a la altura de los ojos del público. Algunos láseres *
 DMX**: tené a mano una zapatilla con interruptor. La consola avisa en pantalla cuando el perfil
 del equipo lo indica.
 
+## ¿Qué está prendido?
+
+En la barra de arriba, al lado de la interfaz, hay un botón chico con un punto y un número:
+cuántas cosas están dando luz. El punto queda **ámbar** si hay algo encima de la escena
+(faders de Canales arriba, Programador cargado, ejecutores, flash, prueba, humo) y **rojo** si
+la interfaz no está conectada. Al tocarlo se abre **«¿Qué está prendido?»**: cada fuente con
+cuántos canales y luces toca y un botón para soltarla; la escena dice quién la puso y si la
+maneja la cola, «Al ritmo» o una línea (con **Detener**). **Liberar todo** deja sólo la escena
+(no cambia el show guardado). Abajo, los últimos cambios de escena con hora y quién fue
+(pantalla, MIDI, celular, OSC, VirtualDJ, cue, línea, «Al ritmo», la cola); lo mismo queda en
+`registros\escenas.log`. En el **Monitor**, al pasar el mouse por un canal se ve qué capa le da
+el valor (y una franja de color marca los que no vienen de la escena).
+
+Las interfaces DMX **se quedan con lo último que reciben**. Por eso, al cerrar la consola (ventana,
+`/cerrar`, Ctrl+C, cambio de salida) se mandan varias tramas en **reposo** (todo 0; el láser que
+no se apaga por DMX, con el haz al mínimo), al reconectar se manda enseguida el estado actual, y
+por Bluetooth la última trama se repite una vez cuando las luces dejan de cambiar (por si se
+perdió). Lo que no se puede evitar desde la PC: si se corta el Bluetooth o se mata el proceso de
+golpe, la interfaz sigue con la última trama hasta que la consola vuelve a conectarse.
+
 ## Pruebas
 
 ```

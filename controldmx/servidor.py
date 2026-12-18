@@ -30,7 +30,8 @@ from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
 from .humo import Humo
 from .luz import ATRIBUTOS_COLOR, curva, dmx_de_nivel, kelvin_a_rgb, mezclar, tramo_sin_efecto, visible
-from .motor import Motor
+from .motor import NOMBRES_CAPA, Motor, contar_origenes, trama_reposo
+from collections import deque
 from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
 from . import servidor_ritmo
@@ -126,7 +127,151 @@ class Consola:
         servidor_ritmo.cargar(self, self.show)
         self.motor.capa = lambda: self.mib.preposicionar(self.reproductor.calcular(), self.reproductor)
         self.motor.posprocesos = [self.ritmo.aplicar, self.mib.aplicar, self.humo.aplicar]
+        self.motor.nombres_posprocesos = ["ritmo", "move_in_black", "humo"]
+        # Quién prendió cada escena (pedido 2026-12-18: «se quedan prendidas sin nada que las
+        # habilite»): últimos cambios en memoria (panel «¿Qué está prendido?») y en
+        # registros\escenas.log. El reproductor avisa desde cualquier hilo.
+        self._quien_de: dict = {}            # pantalla → «pantalla» / «celular (IP)»
+        self.cambios_escena: deque = deque(maxlen=40)
+        self.reproductor.al_cambiar = self._anotar_escena
         self._actualizar_patch()
+
+    # ------------------------------------------------------- qué está prendido
+
+    def _anotar_escena(self, evento: str, nombre: Optional[str], quien: str) -> None:
+        textos = {"escena": f"«{nombre}» — la puso: {quien}",
+                  "detener": f"Se quitó «{nombre}» — {quien}",
+                  "cola": f"Cola de escenas arrancada — {quien}",
+                  "cola_detenida": f"Cola de escenas parada — {quien}"}
+        texto = textos.get(evento, f"{evento} {nombre or ''} — {quien}")
+        self.cambios_escena.append({"hora": time.strftime("%H:%M:%S"), "evento": evento,
+                                    "escena": nombre, "quien": quien, "texto": texto})
+        logging.getLogger("controldmx.escenas").info("%s", texto)
+
+    def _ultimo_cambio_de(self, nombre: Optional[str]) -> Optional[dict]:
+        for c in reversed(self.cambios_escena):
+            if c["evento"] == "escena" and c["escena"] == nombre:
+                return c
+        return None
+
+    def que_esta_prendido(self) -> dict:
+        """Todo lo que está dando luz además de nada: escena (y quién la maneja), Canales,
+        Programador, Ejecutores, Flash, Prueba, Línea, humo, blackout… con cuántos canales
+        encendidos da cada capa en la salida y si se puede liberar. Para el indicador de
+        la barra y el panel «¿Qué está prendido?»."""
+        m, r = self.motor, self.reproductor
+        origen: list = []
+        valores = m.salidas(origen)
+        cuenta = contar_origenes(origen, valores)
+        luces_de = {}                       # capa → luces (números) que toca
+        for e in self._resumen:
+            for g in range(e["inicio"], e["inicio"] + e["cantidad"]):
+                o = origen[g - 1] if g - 1 < len(origen) else None
+                if o and valores[g - 1]:
+                    luces_de.setdefault(o, set()).add(e["numero"])
+        fuentes = []
+
+        def agregar(clave, nombre, detalle="", liberar=None, capa=None, aviso=False):
+            capa = capa or clave
+            fuentes.append({"clave": clave, "nombre": nombre, "detalle": detalle,
+                            "canales": cuenta.get(capa, 0), "luces": len(luces_de.get(capa, ())),
+                            "liberar": liberar, "aviso": aviso})
+
+        if r.activa is not None:
+            nombre = r.activa.nombre
+            maneja = []
+            if r.cola_activa and r.cola:
+                maneja.append("la cola de escenas" + (" en bucle" if r.bucle else ""))
+            if self.ritmo.activo:
+                maneja.append("«Al ritmo»")
+            if self.lineas.sonando:
+                maneja.append(f"la línea «{self.lineas.sonando}»")
+            cambio = self._ultimo_cambio_de(nombre)
+            detalle = (f"La maneja {' y '.join(maneja)}. " if maneja else "") + (
+                f"La puso: {cambio['quien']}, {cambio['hora']}" if cambio else "")
+            agregar("escena", f"Escena «{nombre}»", detalle.strip(), "Detener")
+        elif r.cola_activa and r.cola:
+            agregar("escena", "Cola de escenas andando", "", "Detener")
+        if self.lineas.sonando:
+            agregar("linea", f"Línea «{self.lineas.sonando}» sonando",
+                    "Dispara escenas, ejecutores y flashes mientras suena la canción", "Parar")
+        n = m.faders_arriba()
+        if n:
+            agregar("canales", "Canales (faders arriba)", f"{n} fader{'es' if n != 1 else ''} arriba de 0", "Bajar a 0")
+        if self.programador:
+            agregar("programador", "Programador",
+                    f"{len(self.programador)} {'luz cargada' if len(self.programador) == 1 else 'luces cargadas'} (lo que tocaste por luz, asistentes de Biblioteca, «Un solo punto»)",
+                    "Soltar")
+        activos = [e for e in self.ejecutores.lista if e.activo]
+        if activos:
+            agregar("ejecutores", "Ejecutores prendidos",
+                    ", ".join(f"{e.numero}{' ' + e.nombre if e.nombre else ''}" for e in activos), "Apagar")
+        flashes = m.flashes()
+        if flashes:
+            agregar("flash", "Flash apretado", f"{len(flashes)} canal{'es' if len(flashes) != 1 else ''} a fondo", "Soltar")
+        if m.prueba_activa:
+            agregar("prueba", "Prueba de velocidad", "Fundido continuo en los canales 1–16", "Parar")
+        humo = self.humo.estado()
+        if humo["saliendo"] or humo["temporizador"]:
+            agregar("humo", "Humo", "temporizador prendido" if humo["temporizador"] else "botón apretado", "Apagar")
+        if cuenta.get("ritmo"):
+            agregar("ritmo", "Al ritmo (latigazos)", "Destellos al golpe sobre la escena", None)
+        if m.blackout:
+            agregar("blackout", "Blackout prendido", "Todo apagado (salvo láseres que no se apagan por DMX)",
+                    "Quitar", aviso=True)
+        if cuenta.get("reposo"):
+            agregar("reposo", "Láser sin apagado por DMX",
+                    "Sin escena queda con el haz al mínimo: para apagarlo, cortale la corriente", None, aviso=True)
+        s = self.salida.estado()
+        if s.get("tasa") and not s.get("conectada"):
+            agregar("interfaz", "La interfaz no está conectada",
+                    "Las luces quedan con lo último que recibieron hasta que vuelva el enlace", None, aviso=True)
+        fuera_de_escena = [f for f in fuentes if f["clave"] not in ("escena", "reposo", "interfaz", "blackout")]
+        return {"tipo": "prendido", "fuentes": fuentes, "fuera_de_escena": len(fuera_de_escena),
+                "canales_encendidos": sum(1 for v in valores if v),
+                "cambios": list(self.cambios_escena)[-15:][::-1]}
+
+    def liberar(self, clave: str) -> None:
+        """Suelta una fuente del panel «¿Qué está prendido?» (nada se guarda en el show).
+        «todo» = todo lo que está encima de la escena: la escena activa queda."""
+        m = self.motor
+        claves = ("canales", "programador", "ejecutores", "flash", "prueba", "humo") if clave == "todo" else (clave,)
+        for c in claves:
+            if c == "canales":
+                m.todo_a_cero()
+            elif c == "programador":
+                self.prog_limpiar()
+            elif c == "ejecutores":
+                for e in self.ejecutores.lista:
+                    e.activo = False
+                self._ejecutores_de.clear()
+            elif c == "flash":
+                m.soltar_flashes()
+                self._flashes_de.clear()
+            elif c == "prueba":
+                m.detener_prueba()
+            elif c == "humo":
+                self.humo.apagar()
+            elif c == "blackout":
+                m.poner_blackout(False)
+            elif c == "linea":
+                self.lineas.parar()
+            elif c == "escena":
+                self.reproductor.detener_cola()
+                self.ritmo.configurar(activo=False)
+                self.reproductor.detener()
+            else:
+                raise ValueError(f"no se puede liberar «{clave}»")
+
+    def origenes(self, universo: int) -> dict:
+        """Qué capa da el valor final de cada canal del universo (para el Monitor)."""
+        if not 1 <= universo <= UNIVERSOS:
+            raise ValueError(f"el universo va de 1 a {UNIVERSOS}")
+        origen: list = []
+        self.motor.salidas(origen)
+        desde = (universo - 1) * CANALES
+        return {"tipo": "origen", "universo": universo, "origen": origen[desde:desde + CANALES],
+                "nombres": NOMBRES_CAPA}
 
     # ------------------------------------------------------------ programador
 
@@ -271,6 +416,9 @@ class Consola:
                                                      and c["atributo"] not in ("color.macro", "color.rueda")):
                     mascara.add(e["inicio"] - 1 + i)
         self.motor.mascara_master = frozenset(mascara) if mascara else None
+        # reposo: lo que sale sin escena y al cerrar (láser que no se apaga: haz al mínimo)
+        self._reposo = trama_reposo(self._resumen)
+        self.motor.reposo = lambda: self._reposo
 
     # --------------------------------------------------------------- conexión
 
@@ -686,6 +834,34 @@ class Consola:
     async def atender(self, mensaje: dict, origen) -> None:
         m = self.motor
         tipo = mensaje.get("tipo")
+        # quién lo pide (para el registro de escenas): «pantalla», «celular (IP)», «OSC»,
+        # «VirtualDJ (IP)»; la pantalla marca lo que viene del controlador con via=«MIDI»
+        base = self._quien_de.get(origen) if isinstance(origen, web.WebSocketResponse) else None
+        base = base or getattr(origen, "nombre", None) or "pantalla"
+        via = str(mensaje.get("via") or "")[:20]
+        self.reproductor.quien = f"{via} ({base})" if via else base
+        if tipo in ("prendido_pedir", "prendido_liberar", "origen_pedir"):
+            try:
+                if tipo == "origen_pedir":
+                    await origen.send_str(json.dumps(self.origenes(int(mensaje.get("universo", 1)))))
+                    return
+                if tipo == "prendido_liberar":
+                    self.liberar(str(mensaje.get("fuente", "")))
+                    logging.getLogger("controldmx.escenas").info(
+                        "liberado desde «¿Qué está prendido?»: %s — %s", mensaje.get("fuente"), self.reproductor.quien)
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            if tipo == "prendido_liberar":
+                await self.difundir(self.estado_completo())
+                await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+                await self.difundir({"tipo": "ejecutores", "ejecutores": self.ejecutores.estado()})
+                await self.difundir({"tipo": "programador", "programador": self.programador})
+                await self.difundir(servidor_ritmo.estado(self))
+                await self.difundir(self.que_esta_prendido())
+            else:
+                await origen.send_str(json.dumps(self.que_esta_prendido(), ensure_ascii=False))
+            return
         if tipo in servidor_ritmo.MENSAJES:
             await servidor_ritmo.atender(self, mensaje, origen)
             return
@@ -781,7 +957,8 @@ class Consola:
                     e = ej.presionar(n)
                     if e.tipo == "escena" and e.datos.get("nombre"):
                         self.reproductor.detener_cola()
-                        self.reproductor.activar(e.datos["nombre"])
+                        self.reproductor.activar(e.datos["nombre"],
+                                                 quien=f"ejecutor {n} ({self.reproductor.quien})")
                         e.activo = False
                         await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
                     elif e.modo == "flash" and e.activo:
@@ -1165,20 +1342,29 @@ class Consola:
     async def ws(self, peticion: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=10)
         await ws.prepare(peticion)
+        local = peticion.remote in ("127.0.0.1", "::1")
+        celular = peticion.query.get("desde") == "celular"
+        self._quien_de[ws] = ("celular" if celular else "pantalla") + ("" if local else f" ({peticion.remote})")
         self.clientes.add(ws)
-        await ws.send_str(json.dumps(self.estado_completo()))
-        async for msg in ws:
-            if msg.type == WSMsgType.TEXT:
-                try:
-                    await self.atender(json.loads(msg.data), ws)
-                except (ValueError, KeyError, TypeError) as exc:
-                    await ws.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
-        self.clientes.discard(ws)
-        for canal, universo in self._flashes_de.pop(ws, ()):   # pantalla cerrada con flash apretado
-            self.motor.poner_flash(canal, False, universo)
-        for n in self._ejecutores_de.pop(ws, ()):    # ídem con un ejecutor en flash
-            self.ejecutores.soltar(n)
-        self.humo.soltar_de(ws)                      # ídem con el botón de humo
+        try:
+            await ws.send_str(json.dumps(self.estado_completo()))
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    try:
+                        await self.atender(json.loads(msg.data), ws)
+                    except (ValueError, KeyError, TypeError) as exc:
+                        await ws.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+        finally:
+            # Siempre (también si la conexión se cortó con un error): lo que esta pantalla
+            # mantenía apretado se suelta. Antes, un error inesperado salteaba esto y el
+            # flash quedaba prendido sin nadie que lo soltara.
+            self.clientes.discard(ws)
+            self._quien_de.pop(ws, None)
+            for canal, universo in self._flashes_de.pop(ws, ()):   # pantalla cerrada con flash apretado
+                self.motor.poner_flash(canal, False, universo)
+            for n in self._ejecutores_de.pop(ws, ()):    # ídem con un ejecutor en flash
+                self.ejecutores.soltar(n)
+            self.humo.soltar_de(ws)                      # ídem con el botón de humo
         return ws
 
     async def vigilar_wifi(self, _app) -> None:
@@ -1248,6 +1434,7 @@ class Consola:
                 if vueltas % 10 == 0:
                     mensaje["interfaz"] = self.salida.estado()
                     mensaje["escenas"] = self.reproductor.estado()     # cola: escena y tiempo restante
+                    mensaje["prendido"] = self.que_esta_prendido()      # indicador de la barra
                 await self.difundir(mensaje)
             except Exception:                  # nunca dejar de refrescar por un error suelto
                 logging.getLogger("controldmx.enlace").exception("error al refrescar pantallas")
@@ -1299,6 +1486,17 @@ class Consola:
                 await ws.close()
             await asyncio.get_running_loop().run_in_executor(None, self.salida.cerrar)
 
+        async def cerrar_pantallas(app):
+            # Primero se cierran las pantallas: si no, aiohttp espera a que cada WebSocket
+            # termine solo (con una pestaña abierta tardaba ~15 s en cerrar y el lanzador
+            # podía matar el proceso antes de que las luces quedaran en reposo).
+            for ws in list(self.clientes):
+                try:
+                    await asyncio.wait_for(ws.close(), timeout=1.0)
+                except Exception:
+                    pass
+
         app.on_startup.append(al_iniciar)
+        app.on_shutdown.append(cerrar_pantallas)
         app.on_cleanup.append(al_cerrar)
         return app

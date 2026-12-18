@@ -903,6 +903,19 @@ class Reproductor:
         self._activada_en = reloj()
         self.propias: dict[str, EscenaPropia] = {}
         self.vista_previa: Optional[Callable[[list], list]] = None   # colores por luz de un paso
+        # Quién pide los cambios (lo pone el servidor antes de atender cada mensaje:
+        # «pantalla», «MIDI», «celular», «OSC», «VirtualDJ»…) y aviso de cada cambio:
+        # al_cambiar(evento, nombre de la escena o None, quién). Eventos: «escena»,
+        # «detener», «cola», «cola_detenida».
+        self.quien = "consola"
+        self.al_cambiar: Optional[Callable[[str, Optional[str], str], None]] = None
+
+    def _avisar(self, evento: str, nombre: Optional[str], quien: Optional[str]) -> None:
+        if self.al_cambiar is not None:
+            try:
+                self.al_cambiar(evento, nombre, quien or self.quien)
+            except Exception:
+                pass                     # el registro nunca frena las luces
 
     # ------------------------------------------------------- reloj de tiempos
 
@@ -1021,18 +1034,22 @@ class Reproductor:
                 self.cola_activa = False
             self._cola_indice = min(self._cola_indice, max(0, len(limpia) - 1))
 
-    def reproducir_cola(self, desde: int = 0) -> None:
+    def reproducir_cola(self, desde: int = 0, quien: Optional[str] = None) -> None:
         if not self.cola:
             raise ValueError("la cola está vacía")
         self._cola_indice = max(0, min(desde, len(self.cola) - 1))
         self.cola_activa = True
         self._cola_desde = self._reloj()
-        self.activar(self.cola[self._cola_indice]["nombre"])
+        quien = quien or self.quien
+        self._avisar("cola", None, quien)
+        self.activar(self.cola[self._cola_indice]["nombre"], quien=f"la cola (la arrancó: {quien})")
 
-    def detener_cola(self) -> None:
+    def detener_cola(self, quien: Optional[str] = None) -> None:
+        if self.cola_activa:
+            self._avisar("cola_detenida", None, quien)
         self.cola_activa = False
 
-    def siguiente(self) -> None:
+    def siguiente(self, quien: Optional[str] = None) -> None:
         """Pasa a la próxima escena de la cola (o termina si no hay bucle)."""
         if not self.cola_activa or not self.cola:
             return
@@ -1040,28 +1057,32 @@ class Reproductor:
         if proximo >= len(self.cola):
             if not self.bucle:
                 self.cola_activa = False
+                self._avisar("cola_detenida", None, "la cola (terminó)")
                 return
             proximo = 0
         self._cola_indice = proximo
         self._cola_desde = self._reloj()
-        self.activar(self.cola[proximo]["nombre"])
+        self.activar(self.cola[proximo]["nombre"], quien=quien or "la cola")
 
     def _avanzar_cola(self) -> None:
         if self.cola_activa and self.cola:
             if self._reloj() - self._cola_desde >= self.cola[self._cola_indice]["duracion"]:
-                self.siguiente()
+                self.siguiente("la cola" + (" en bucle" if self.bucle else ""))
 
     # ------------------------------------------------------------ escenas
 
-    def activar(self, nombre: str, entrada: Optional[float] = None, salida: Optional[float] = None) -> None:
+    def activar(self, nombre: str, entrada: Optional[float] = None, salida: Optional[float] = None,
+                quien: Optional[str] = None) -> None:
         """«entrada» / «salida»: tiempos propios de la lista de cues (pedido 2026-12-18): lo que
-        sube tarda «entrada» y lo que baja tarda «salida». Sin ellos se usa el fundido general."""
+        sube tarda «entrada» y lo que baja tarda «salida». Sin ellos se usa el fundido general.
+        «quien»: quién la pide (para el registro); si no, self.quien."""
         escena = self._buscar(nombre)
         if escena is None:
             raise ValueError(f"no existe la escena «{nombre}»")
-        self.activar_escena(escena, entrada, salida)
+        self.activar_escena(escena, entrada, salida, quien=quien)
 
-    def activar_escena(self, escena, entrada: Optional[float] = None, salida: Optional[float] = None) -> None:
+    def activar_escena(self, escena, entrada: Optional[float] = None, salida: Optional[float] = None,
+                       quien: Optional[str] = None) -> None:
         """Pone una escena (automática o propia, aunque no esté guardada, p. ej. el
         reposo de «Al ritmo») con fundido desde la actual."""
         with self._candado:
@@ -1072,14 +1093,19 @@ class Reproductor:
             self._tiempos = (entrada, salida)
             # una cue entra desde negro aunque no hubiera escena antes (si no, aparece de golpe)
             self._desde_negro = entrada is not None
+        self._avisar("escena", getattr(escena, "nombre", None), quien)
 
-    def detener(self, entrada: Optional[float] = None, salida: Optional[float] = None) -> None:
+    def detener(self, entrada: Optional[float] = None, salida: Optional[float] = None,
+                quien: Optional[str] = None) -> None:
         with self._candado:
             self._anterior = self.activa
             self.activa = None
             self._fundido_inicio = self._reloj()
             self._tiempos = (entrada, salida)
             self._desde_negro = False
+        anterior = self._anterior
+        if anterior is not None:
+            self._avisar("detener", getattr(anterior, "nombre", None), quien)
 
     def propia_en_curso(self) -> Optional[tuple]:
         """(escena propia, segundos desde que se activó) si hay una andando sin fundido

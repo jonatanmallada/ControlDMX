@@ -129,6 +129,7 @@ def main():
             if len(reinicios) > 5:
                 log.error("se cayó más de 5 veces en un minuto: no se reinicia más")
                 return
+            cerrar_huerfana()
             proceso = arrancar_servidor()
             esperar_servidor()
             continue
@@ -139,16 +140,47 @@ def main():
 
 
 def cerrar(proceso: subprocess.Popen):
-    """Pide al servidor que se cierre bien (apaga luces y manda el saludo de desconexión)."""
+    """Pide al servidor que se cierre bien (deja las luces en reposo y manda el saludo de
+    desconexión). Si no contesta, se corta el árbol entero: el python del .venv es sólo un
+    lanzador que abre el python de verdad como proceso hijo, y terminar sólo el de afuera
+    dejaba la consola andando sin ventana, con la interfaz tomada y las luces prendidas."""
     try:
         urllib.request.urlopen(urllib.request.Request(URL + "cerrar", method="POST"), timeout=5)
         proceso.wait(timeout=15)
     except Exception:
-        proceso.terminate()
+        terminar_arbol(proceso.pid)
         try:
             proceso.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proceso.kill()
+
+
+def terminar_arbol(pid: int) -> None:
+    """Termina el proceso y sus hijos (taskkill /T)."""
+    try:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10,
+                       creationflags=SIN_VENTANA)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def cerrar_huerfana(segundos: float = 15) -> None:
+    """Se cayó el proceso que vigilamos pero la pantalla sigue contestando: quedó la consola
+    de verdad sin su lanzador (huérfana), con la interfaz tomada. Se le pide que se cierre
+    bien (luces en reposo) antes de arrancar otra; si no, la nueva no puede abrir el puerto
+    (pasó el 2026-12-18 11:30) y las dos se pelean por las luces."""
+    if not puerto_ocupado():
+        return
+    log.error("quedó una consola huérfana en el puerto %s: se le pide que se cierre", PUERTO)
+    try:
+        urllib.request.urlopen(urllib.request.Request(URL + "cerrar", method="POST"), timeout=5)
+    except Exception:
+        pass
+    limite = time.monotonic() + segundos
+    while time.monotonic() < limite and puerto_ocupado():
+        time.sleep(0.5)
+    if puerto_ocupado():
+        log.error("la consola huérfana no se cerró: el puerto %s sigue ocupado", PUERTO)
 
 
 if __name__ == "__main__":

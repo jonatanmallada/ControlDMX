@@ -120,7 +120,7 @@ class PruebasSacnPorRed(unittest.TestCase):
             segundos = recibir(s, 1)
         finally:
             sacn.cerrar()
-        finales = recibir(s, 4)
+        finales = recibir(s, 5)
         paquetes = [p for p, _ in primeros + segundos + finales]
         self.assertGreaterEqual(len(paquetes), 6)
         datos = [self.validar(p, 7, prioridad=150) for p in paquetes]

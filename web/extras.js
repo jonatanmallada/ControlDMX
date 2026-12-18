@@ -67,11 +67,46 @@ function pintarGrilla() {
     `<span style="--c:${COLORES_EQ[patch.indexOf(e) % COLORES_EQ.length]}"><i></i>${esc(e.nombre)}
      <small>${C.rotulo(e.direccion, e.universo || 1)}–${e.ultimo}</small></span>`).join("") +
     `<span class="mon-ayuda">Tocá un canal para probarlo en Canales</span>`;
-  $("mon-grilla").querySelectorAll(".mon-celda").forEach((b) => b.onclick = () => {
-    // probar un canal: ir a Canales en el banco de ese canal
-    window.dispatchEvent(new CustomEvent("dmx-ir-canal", { detail: Number(b.dataset.c) }));
+  $("mon-grilla").querySelectorAll(".mon-celda").forEach((b) => {
+    b.onclick = () => {
+      // probar un canal: ir a Canales en el banco de ese canal
+      window.dispatchEvent(new CustomEvent("dmx-ir-canal", { detail: Number(b.dataset.c) }));
+    };
+    // qué capa le da el valor (al pasar el mouse, o al tocar y mantener en pantalla táctil)
+    b.onpointerenter = () => { celdaMirada = b; contarOrigen(); };
+    b.onfocus = b.onpointerenter;
   });
+  origenes = [];
 }
+
+// ----- de dónde sale el valor de cada canal (Consola.origenes, una vez por segundo)
+let origenes = [], nombresCapa = {}, celdaMirada = null;
+function contarOrigen() {
+  const b = celdaMirada;
+  if (!b || !b.isConnected) return;
+  const g = Number(b.dataset.c), i = (g - 1) % 512;
+  const v = C.estado.salida[g - 1] || 0;
+  const o = origenes[i];
+  const quien = o ? (nombresCapa[o] || o) : "nadie (sale 0)";
+  $("mon-origen").innerHTML = `<b>${esc(b.title)}</b> = ${v} — ${v || o ? `lo da: <b>${esc(quien)}</b>` : "apagado"}`;
+}
+window.addEventListener("dmx-origen", (ev) => {
+  const m = ev.detail;
+  if (m.universo !== monUniverso) return;
+  origenes = m.origen || [];
+  nombresCapa = m.nombres || {};
+  const celdas = $("mon-grilla").children;
+  if (celdas.length === 512) {
+    for (let i = 0; i < 512; i++) {
+      const o = origenes[i] || "";
+      if (celdas[i].dataset.o !== o) celdas[i].dataset.o = o;
+    }
+  }
+  contarOrigen();
+});
+setInterval(() => {
+  if (C.estado.vista === "monitor" && !document.hidden) C.enviar({ tipo: "origen_pedir", universo: monUniverso });
+}, 1000);
 
 function pintarValores(valores) {
   const celdas = $("mon-grilla").children;

@@ -35,9 +35,32 @@ def activar_registro(carpeta: Path) -> Path:
     manejador.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s"))
     registro.addHandler(manejador)
     registro.setLevel(logging.INFO)
+    # quién prendió cada escena (pantalla, MIDI, celular, OSC, VirtualDJ, cue, línea,
+    # «Al ritmo», la cola): registros\escenas.log
+    escenas = logging.getLogger("controldmx.escenas")
+    manejador_escenas = RotatingFileHandler(carpeta / "escenas.log", maxBytes=300_000, backupCount=2,
+                                            encoding="utf-8-sig")
+    manejador_escenas.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    escenas.addHandler(manejador_escenas)
+    escenas.setLevel(logging.INFO)
+    escenas.propagate = False
     return ruta
 
 Fuente = Callable[[], bytes]
+
+
+def reposo_de(fuente) -> bytes:
+    """Los 512 valores que se mandan al cerrar una salida: el «reposo» que da la fuente
+    del motor (todo 0, salvo láseres que no se apagan por DMX: haz al mínimo) o todo 0.
+    Las interfaces retienen lo último que reciben: por eso al cerrar se manda esto."""
+    funcion = getattr(fuente, "reposo", None)
+    datos = b""
+    if funcion is not None:
+        try:
+            datos = bytes(funcion())[:CANALES]
+        except Exception:
+            datos = b""
+    return datos.ljust(CANALES, b"\x00")
 
 
 class Salida:
@@ -119,7 +142,10 @@ class SalidaEnttecPro(Salida):
             self._hilo = None
         if self._serie is not None:
             try:
-                self._serie.write(self.paquete_dmx(bytes(CANALES)))     # luces apagadas
+                # en reposo (la interfaz repite sola lo último que recibe): dos por las dudas
+                for _ in range(2):
+                    self._serie.write(self.paquete_dmx(reposo_de(self._fuente)))
+                registro.info("USB-DMX Pro %s: cerrada en reposo", self.puerto)
             except Exception:
                 pass
             self._cerrar()
@@ -303,8 +329,10 @@ class SalidaOpenDmx(Salida):
             self._hilo = None
         if self._serie is not None:
             try:
-                self.mandar_trama(self._serie, bytes(CANALES))     # luces apagadas
-                time.sleep(self.DURACION_TRAMA + 0.005)             # que termine de salir
+                for _ in range(5):                                  # en reposo, varias tramas
+                    self.mandar_trama(self._serie, reposo_de(self._fuente))
+                    time.sleep(self.DURACION_TRAMA + 0.005)         # que termine de salir
+                registro.info("Open DMX USB %s: cerrada en reposo", self.puerto)
             except Exception:
                 pass
             self._cerrar()
@@ -498,7 +526,8 @@ class SalidaUdmx(Salida):
             self._hilo = None
         if self._dispositivo is not None:
             try:
-                self._mandar(bytes(CANALES))        # luces apagadas
+                self._mandar(reposo_de(self._fuente))        # en reposo (el uDMX lo repite solo)
+                registro.info("uDMX: cerrado en reposo")
             except Exception:
                 pass
             self._cerrar()
@@ -705,7 +734,8 @@ class SalidaArtNet(Salida):
         if self._hilo is not None:
             self._hilo.join(timeout=2)
         try:
-            self._enviar(self.paquete(bytes(CANALES)))
+            for _ in range(3):                    # UDP puede perder uno: en reposo, tres veces
+                self._enviar(self.paquete(reposo_de(self._fuente)))
         except OSError:
             pass
         if self._sock is not None:
@@ -822,9 +852,11 @@ class SalidaSacn(Salida):
         if self._hilo is not None:
             self._hilo.join(timeout=2)
         try:
-            self._enviar(self.paquete(bytes(CANALES)))
+            reposo = reposo_de(self._fuente)
+            for _ in range(2):
+                self._enviar(self.paquete(reposo))
             for _ in range(3):
-                self._enviar(self.paquete(bytes(CANALES), terminar=True))
+                self._enviar(self.paquete(reposo, terminar=True))
         except OSError:
             pass
         if self._sock is not None:
@@ -885,7 +917,12 @@ class SalidaBluetooth(Salida):
     # Sin cambios no se manda nada (pedido del usuario 2026-12-17: no saturar el Bluetooth).
     # Si alguna luz se apagara por falta de señal, poner acá un refresco lento (p. ej. 2.0 s).
     MANTENER: Optional[float] = None
-    ESCRITURA_LENTA = 0.12       # una escritura más lenta que esto = el enlace se está atorando
+    # Una trama Bluetooth puede perderse aunque write() diga que salió (la interfaz se
+    # queda con la anterior: luces «colgadas» prendidas). Por eso, cuando las luces dejan
+    # de cambiar, la última trama se repite UNA vez a los REPETIR s (no satura el enlace).
+    REPETIR: Optional[float] = 0.6
+    TRAMAS_CIERRE = 3            # al cerrar: el reposo varias veces (puede perderse una)
+    ESCRITURA_LENTA = 0.12      # una escritura más lenta que esto = el enlace se está atorando
     ESTABLE_PARA_SUBIR = 20.0    # segundos sin atorarse antes de volver a subir la tasa
     ESPERA_RECONEXION = 2.0      # tope de la espera entre reintentos (empieza en 0,25 s)
     ATASCO = 3.0                 # segundos con datos sin salir = enlace atascado, se reabre
@@ -915,6 +952,8 @@ class SalidaBluetooth(Salida):
         self._avisos_recibidos = 0
         self.error: Optional[str] = None
         self._ultima_trama: Optional[bytes] = None
+        self._repetida = True                # la última trama ya se mandó dos veces
+        self._error_registrado: Optional[str] = None
         self._pendiente_desde: Optional[float] = None
         self._ultimo_envio = 0.0
         self._ultimo_atoron = time.monotonic()
@@ -937,18 +976,31 @@ class SalidaBluetooth(Salida):
         self._hilo.start()
 
     def cerrar(self) -> None:
-        """Apaga las luces, manda el saludo de desconexión y cierra el puerto."""
+        """Deja las luces en reposo (varias tramas: la interfaz retiene la última que
+        recibe), manda el saludo de desconexión y cierra el puerto."""
         self._activa = False
         if self._hilo is not None:
             self._hilo.join(timeout=3)
             self._hilo = None
         if self._serie is not None:
+            reposo = reposo_de(self._fuente)
+            enviadas = 0
+            for k in range(self.TRAMAS_CIERRE):
+                try:
+                    self._escribir(armar_trama(reposo, self._siguiente_codigo()))
+                    enviadas += 1
+                except Exception:
+                    break
+                if k < self.TRAMAS_CIERRE - 1:
+                    time.sleep(0.1)
             try:
-                self._escribir(armar_trama(bytes(CANALES), self._siguiente_codigo()))
                 self._escribir(SALUDO_DESCONECTAR)
             except Exception:
                 pass
+            registro.info("cerrando %s: %d tramas de reposo enviadas", self.puerto, enviadas)
             self._cerrar_puerto()
+        else:
+            registro.warning("cerrando %s sin enlace: la interfaz queda con lo último que recibió", self.puerto)
 
     def estado(self) -> dict:
         return {"nombre": self.nombre, "conectada": self._serie is not None,
@@ -1027,12 +1079,17 @@ class SalidaBluetooth(Salida):
         try:
             self._serie = self._abrir_puerto(self.puerto)
             self._escribir(SALUDO_CONECTAR)
-            self._ultima_trama = None           # mandar el estado completo enseguida
+            self._ultima_trama = None           # mandar el estado actual enseguida
             self.error = None
+            self._error_registrado = None
             registro.info("conectado a %s", self.puerto)
             return True
         except Exception as exc:
             self.error = f"No se pudo conectar a {self.puerto}: {exc}"
+            # al registro sólo cuando cambia el motivo (si no, una línea cada 2 s)
+            if self.error != self._error_registrado:
+                self._error_registrado = self.error
+                registro.warning("%s (las luces quedan con lo último que recibió la interfaz)", self.error)
             if self._serie is not None:
                 self._cerrar_puerto()
             return False
@@ -1081,7 +1138,11 @@ class SalidaBluetooth(Salida):
             # «_pendiente_desde» se limpia recién con una escritura exitosa: si las
             # escrituras se vencen una tras otra, a los ATASCO s se reconecta.
             refrescar = self.MANTENER is not None and ahora - self._ultimo_envio >= self.MANTENER
-            if universo != self._ultima_trama or refrescar:
+            cambio = universo != self._ultima_trama
+            # quieto desde hace REPETIR s y la última trama salió una sola vez: repetirla
+            repetir = (not cambio and not self._repetida and self.REPETIR is not None
+                       and ahora - self._ultimo_envio >= self.REPETIR)
+            if cambio or refrescar or repetir:
                 try:
                     t0 = time.monotonic()
                     self._escribir(armar_trama(universo, self._siguiente_codigo()))
@@ -1113,6 +1174,7 @@ class SalidaBluetooth(Salida):
                         continue
                 else:
                     self._pendiente_desde = None
+                self._repetida = not cambio
                 self._ultima_trama = universo
                 self._ultimo_envio = time.monotonic()
                 self.tramas_enviadas += 1
