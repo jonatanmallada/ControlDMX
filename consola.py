@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import sys
+import uuid
 import webbrowser
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from aiohttp import web
 from controldmx.biblioteca import cargar_biblioteca
 from controldmx.escenario import ejemplo as escenario_ejemplo, validar as validar_escenario
 from controldmx.motor import Motor
-from controldmx.patch import RUTA_SHOWS, Patch
+from controldmx.patch import RUTA_SHOWS, Patch, guardar_json
 from controldmx.salidas import (SALIDAS, SalidaArtNet, SalidaBluetooth, SalidaMultiple, SalidaNula,
                                 activar_registro, crear_salida, normalizar_config)
 from controldmx.servidor import Consola
@@ -74,12 +75,28 @@ def main() -> None:
                                ("puerto_usb", args.puerto_usb), ("tasa", args.tasa)) if v is not None}
     if args.sin_salida:
         pisar["salida"] = "ninguna"
+    # CID de sACN: uno fijo por instalación (los nodos reconocen así a esta consola)
+    if "sacn_cid" not in config:
+        config["sacn_cid"] = str(uuid.uuid4())
+        if not args.sin_salida and args.show == SHOW_POR_DEFECTO:
+            try:
+                guardar_json(ruta_config, config)
+            except OSError as exc:
+                print(f"config.json no se pudo guardar ({exc})")
+    if args.sin_salida:
+        # sin luces: tampoco Art-Net/sACN al arrancar (se pueden prender en Conexión, no se guarda)
+        config = {k: v for k, v in config.items() if k != "universos"}
     config_sesion = normalizar_config({**config, **pisar})
 
     def fabrica(cfg: dict):
-        salida = crear_salida(cfg, motor.salida)
+        # la interfaz principal lleva el universo 1; Art-Net/sACN, el universo que diga Conexión
+        salida = crear_salida(cfg, motor.fuente(1), fuentes=motor.fuente)
         if args.artnet:
-            salida = SalidaMultiple(salida, SalidaArtNet(args.artnet, motor.salida, args.artnet_universo))
+            artnet = SalidaArtNet(args.artnet, motor.fuente(1), args.artnet_universo)
+            if isinstance(salida, SalidaMultiple):
+                salida.extra.append(artnet)
+            else:
+                salida = SalidaMultiple(salida, artnet)
         return salida
 
     try:

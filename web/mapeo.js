@@ -58,7 +58,7 @@ function abrir(numero) {
   if (!equipo) return;
   borrador = JSON.parse(localStorage.getItem(claveBorrador()) || "null") || { modo: 15, filas: vacias(15) };
   $("mapeo-titulo").textContent = equipo.nombre;
-  $("mapeo-direccion").value = String(equipo.direccion).padStart(3, "0");
+  $("mapeo-direccion").value = (equipo.universo > 1 ? `${equipo.universo}.` : "") + String(equipo.direccion).padStart(3, "0");
   $("mapeo-modo").value = String(borrador.modo);
   $("mapeo-estado").textContent = "";
   pintar();
@@ -74,10 +74,10 @@ function pintar() {
     <div class="mapeo-fila cabeza"><span>Canal</span><span>Probar</span><span>Función</span><span>Nombre</span><span>Parte</span><span>Probado</span></div>` +
     borrador.filas.map((f, i) => {
       const dmx = equipo.direccion + i;
-      const v = C.estado.faders[dmx - 1] || 0;
+      const v = C.estado.faders[(equipo.inicio ?? equipo.direccion) - 1 + i] || 0;      // faders: canal global
       return `
       <div class="mapeo-fila ${f.probado ? "hecho" : ""}" data-i="${i}">
-        <span class="mapeo-canal"><b>${i + 1}</b><i>DMX ${dmx}</i></span>
+        <span class="mapeo-canal"><b>${i + 1}</b><i>DMX ${equipo.universo > 1 ? equipo.universo + "." : ""}${dmx}</i></span>
         <span class="mapeo-prueba"><input type="range" min="0" max="255" value="${v}" aria-label="Valor del canal ${i + 1}"><output>${v}</output></span>
         <select data-k="atributo" aria-label="Función del canal ${i + 1}">${opciones(f.atributo)}</select>
         <input data-k="nombre" value="${esc(f.nombre)}" placeholder="Qué hace" aria-label="Nombre del canal ${i + 1}">
@@ -91,7 +91,7 @@ function pintar() {
     const deslizador = fila.querySelector("input[type=range]");
     deslizador.addEventListener("input", () => {
       fila.querySelector("output").textContent = deslizador.value;
-      C.enviar({ tipo: "canal", canal: equipo.direccion + i, valor: Number(deslizador.value) });
+      C.enviar({ tipo: "canal", canal: equipo.direccion + i, universo: equipo.universo || 1, valor: Number(deslizador.value) });
     });
     fila.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("change", () => {
       borrador.filas[i][el.dataset.k] = el.type === "checkbox" ? el.checked : el.value;
@@ -113,7 +113,7 @@ function contar() {
 }
 
 function todoACero() {
-  for (let i = 0; i < borrador.filas.length; i++) C.enviar({ tipo: "canal", canal: equipo.direccion + i, valor: 0 });
+  for (let i = 0; i < borrador.filas.length; i++) C.enviar({ tipo: "canal", canal: equipo.direccion + i, universo: equipo.universo || 1, valor: 0 });
   $("mapeo-filas").querySelectorAll("input[type=range]").forEach((r) => {
     r.value = 0; r.nextElementSibling.textContent = "0";
   });

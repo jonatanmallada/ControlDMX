@@ -27,7 +27,7 @@ from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
 from .motor import Motor
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
-from .protocolo import CANALES
+from .protocolo import CANALES, UNIVERSOS
 from . import puertos
 from .catalogo import buscar_catalogo, traer_del_catalogo
 from .grupos import guardar_grupo, ordenar, posiciones_x, validar_grupo
@@ -47,6 +47,11 @@ def wifi_en_24(salida_netsh: str) -> bool:
     estado = campos.get("estado") or campos.get("state") or ""
     banda = campos.get("banda") or campos.get("band") or ""
     return estado in ("conectado", "connected") and banda.replace(".", ",").startswith("2,4")
+
+
+def _rotulo_nota(e: Equipo) -> str:
+    """Dirección como la muestra el display de la luz (001); en otro universo, 2.001."""
+    return f"{e.direccion:03d}" if e.universo == 1 else f"{e.universo}.{e.direccion:03d}"
 
 
 class Consola:
@@ -108,7 +113,7 @@ class Consola:
                 clave = f'{c["atributo"]}|{c.get("celda", "")}'
                 v = valores.get(clave, valores.get(f'{c["atributo"]}|*'))
                 if v is not None:
-                    canales[e["direccion"] + i] = max(0, min(255, int(v)))
+                    canales[e["inicio"] + i] = max(0, min(255, int(v)))
         self._prog_canales = canales
 
     def _equipos(self, numeros) -> list:
@@ -159,7 +164,7 @@ class Consola:
             for i, c in enumerate(e["canales"]):
                 if c["atributo"] == "intensidad" or (c["atributo"].startswith("color.")
                                                      and c["atributo"] not in ("color.macro", "color.rueda")):
-                    mascara.add(e["direccion"] - 1 + i)
+                    mascara.add(e["inicio"] - 1 + i)
         self.motor.mascara_master = frozenset(mascara) if mascara else None
 
     # --------------------------------------------------------------- conexión
@@ -168,7 +173,7 @@ class Consola:
         """Puertos de la PC, a qué equipo pertenece cada uno y qué está elegido."""
         fichas = puertos.listar()
         interfaz = next((v for v in puertos.vinculados() if v["interfaz"]), None)
-        return {"tipo": "conexion", "puertos": fichas, "config": self.config,
+        return {"tipo": "conexion", "puertos": fichas, "config": self.config, "universos": UNIVERSOS,
                 "puerto_interfaz": puertos.puerto_de_la_interfaz(fichas),
                 "interfaz_vinculada": interfaz["nombre"] if interfaz else "",
                 "se_puede_cambiar": self.fabrica_salida is not None,
@@ -202,7 +207,9 @@ class Consola:
 
     def estado_completo(self) -> dict:
         m = self.motor
-        return {"tipo": "estado", "canales": CANALES, "faders": list(m.faders()),
+        # «faders» trae los 8 universos (4096, canal global): los primeros 512 son el universo 1
+        return {"tipo": "estado", "canales": CANALES, "universos": UNIVERSOS,
+                "universos_usados": self.patch.universos_usados(), "faders": list(m.faders_todos()),
                 "gran_master": m.gran_master, "blackout": m.blackout,
                 "prueba": m.prueba_activa, "salida": self.salida.estado(),
                 "show": self.show.get("nombre", ""), "patch": self.patch.resumen(),
@@ -232,7 +239,7 @@ class Consola:
         guardar_json(RUTA_BIBLIOTECA / partes[0] / f"{partes[1]}.json", perfil)
         self.patch.perfiles = cargar_biblioteca()
         self.patch.cambiar(numero, perfil=clave, modo=modo, reservado_canales=0,
-                           nota=f"Modo {modo}, dirección {self.patch.equipo(numero).direccion:03d}")
+                           nota=f"Modo {modo}, dirección {_rotulo_nota(self.patch.equipo(numero))}")
         self._actualizar_patch()
         self.guardar_show()
 
@@ -276,17 +283,25 @@ class Consola:
         self._actualizar_patch()
         self.guardar_show()
 
-    def agregar_equipo(self, nombre: str, perfil: str, modo: str, direccion: Optional[int]) -> int:
+    def agregar_equipo(self, nombre: str, perfil: str, modo: str, direccion: Optional[int],
+                       universo: Optional[int] = None) -> int:
+        """Sin dirección se busca lugar: en el universo pedido o, si no se pide, en el
+        primero que tenga (1, 2, …)."""
         if perfil not in self.patch.perfiles:
             raise ValueError(f"no existe el tipo de luz «{perfil}»")
         cantidad = self.patch.perfiles[perfil].modo(modo).cantidad
+        universo = int(universo) if universo else None
         if not direccion:
-            direccion = self.patch.libre_desde(cantidad)
-            if direccion is None:
+            lugar = self.patch.lugar_libre(cantidad, universo)
+            if lugar is None:
                 raise PatchInvalido("no quedan canales libres para esa luz")
+            universo, direccion = lugar
+        universo = universo or 1
         numero = max((e.numero for e in self.patch.equipos), default=0) + 1
-        self.patch.agregar(Equipo(numero, nombre.strip()[:40] or f"Luz {numero}", perfil, modo, int(direccion),
-                                  nota=f"Modo {modo}, dirección {int(direccion):03d}"))
+        nuevo = Equipo(numero, nombre.strip()[:40] or f"Luz {numero}", perfil, modo, int(direccion),
+                       universo=universo)
+        nuevo.nota = f"Modo {modo}, dirección {_rotulo_nota(nuevo)}"
+        self.patch.agregar(nuevo)
         esc = self.show.setdefault("escenario", {})
         libre = lugar_libre(esc)
         if libre:
@@ -420,7 +435,8 @@ class Consola:
                 continue
             prog = self.programador.setdefault(e["numero"], {})
             for i, c in enumerate(e["canales"]):
-                prog[f'{c["atributo"]}|{c.get("celda", "") or "*"}'] = valores[e["direccion"] - 1 + i]
+                k = e["inicio"] - 1 + i
+                prog[f'{c["atributo"]}|{c.get("celda", "") or "*"}'] = valores[k] if k < len(valores) else 0
         self._calcular_programador()
 
     def vista_previa(self, valores: list) -> list:
@@ -429,7 +445,8 @@ class Consola:
         for e in self._resumen:
             if not e["perfil"]:
                 continue
-            v = {c["atributo"]: valores[e["direccion"] - 1 + i] for i, c in enumerate(e["canales"])
+            v = {c["atributo"]: (valores[e["inicio"] - 1 + i] if e["inicio"] - 1 + i < len(valores) else 0)
+                 for i, c in enumerate(e["canales"])
                  if not c.get("celda") or c["atributo"] not in {x["atributo"] for x in e["canales"] if not x.get("celda")}}
             dim = v.get("intensidad", 255) / 255
             w = v.get("color.blanco", 0)
@@ -462,15 +479,18 @@ class Consola:
         m = self.motor
         tipo = mensaje.get("tipo")
         if tipo == "canal":
-            m.poner_canal(int(mensaje["canal"]), int(mensaje["valor"]))
-            await self.difundir({"tipo": "canal", "canal": int(mensaje["canal"]),
-                                 "valor": m.canal(int(mensaje["canal"]))}, excepto=origen)
+            # «universo» es opcional (1 si no viene): canal 1..512 de ese universo
+            canal, universo = int(mensaje["canal"]), int(mensaje.get("universo", 1))
+            m.poner_canal(canal, int(mensaje["valor"]), universo)
+            await self.difundir({"tipo": "canal", "canal": canal, "universo": universo,
+                                 "valor": m.canal(canal, universo)}, excepto=origen)
             return
         if tipo == "flash":
             canal, activo = int(mensaje["canal"]), bool(mensaje["activo"])
-            m.poner_flash(canal, activo)
+            universo = int(mensaje.get("universo", 1))
+            m.poner_flash(canal, activo, universo)
             propios = self._flashes_de.setdefault(origen, set())
-            (propios.add if activo else propios.discard)(canal)
+            (propios.add if activo else propios.discard)((canal, universo))
             return                       # se ve en la salida en vivo
         if tipo == "gran_master":
             m.poner_gran_master(int(mensaje["valor"]))
@@ -485,9 +505,10 @@ class Consola:
             else:
                 m.detener_prueba()
         elif tipo == "patch_cambiar":
-            cambios = {k: mensaje[k] for k in ("nombre", "direccion") if k in mensaje}
-            if "direccion" in cambios:
-                cambios["direccion"] = int(cambios["direccion"])
+            cambios = {k: mensaje[k] for k in ("nombre", "direccion", "universo") if k in mensaje}
+            for k in ("direccion", "universo"):
+                if k in cambios:
+                    cambios[k] = int(cambios[k])
             try:
                 self.patch.cambiar(int(mensaje["numero"]), **cambios)
             except PatchInvalido as exc:
@@ -556,8 +577,8 @@ class Consola:
                 elif tipo == "ejecutor_capturar":
                     canales = dict(self._prog_canales)
                     if mensaje.get("origen") == "salida" or not canales:
-                        salida = m.salida()
-                        canales = {e["direccion"] + i: salida[e["direccion"] - 1 + i]
+                        salida = m.salidas()
+                        canales = {e["inicio"] + i: salida[e["inicio"] - 1 + i]
                                    for e in self._resumen if e["perfil"] for i in range(e["cantidad"])}
                     ej.configurar(n, tipo="look", datos={"canales": canales},
                                   nombre=mensaje.get("nombre") or ej.ejecutor(n).nombre or f"Look {n}")
@@ -701,7 +722,9 @@ class Consola:
                 elif tipo == "propia_grabar":
                     e = r.propia(mensaje["nombre"], crear=True)
                     # «faders»: lo que armaste a mano · «salida»: foto de lo que sale ahora
-                    valores = list(m.faders() if mensaje.get("origen", "faders") == "faders" else m.salida())
+                    # todos los universos; limpiar_paso descarta los que quedan en 0
+                    valores = list(m.faders_todos() if mensaje.get("origen", "faders") == "faders"
+                                   else m.salidas())
                     paso = limpiar_paso({"valores": valores, "duracion": mensaje.get("duracion", 2),
                                          "fundido": mensaje.get("fundido", 0.5)})
                     indice = mensaje.get("reemplazar")
@@ -727,8 +750,7 @@ class Consola:
                 elif tipo == "propia_cargar":
                     e = r.propia(mensaje["nombre"])
                     valores = e.pasos[int(mensaje["indice"])]["valores"]
-                    for canal, v in enumerate(valores, start=1):
-                        m.poner_canal(canal, v)
+                    m.poner_faders(valores)          # los universos que el paso no tiene, a 0
             except (ValueError, KeyError, TypeError, IndexError) as exc:
                 await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
                 return
@@ -742,7 +764,7 @@ class Consola:
             try:
                 if tipo == "patch_agregar":
                     self.agregar_equipo(str(mensaje.get("nombre", "")), str(mensaje["perfil"]),
-                                        str(mensaje["modo"]), mensaje.get("direccion"))
+                                        str(mensaje["modo"]), mensaje.get("direccion"), mensaje.get("universo"))
                 elif tipo == "patch_quitar":
                     self.quitar_equipo(int(mensaje["numero"]))
                 else:
@@ -814,7 +836,7 @@ class Consola:
             await origen.send_str(json.dumps(info))
             return
         elif tipo == "conexion_cambiar":
-            pedido = {k: mensaje[k] for k in ("salida", "puerto_bt", "puerto_usb") if k in mensaje}
+            pedido = {k: mensaje[k] for k in ("salida", "puerto_bt", "puerto_usb", "universos") if k in mensaje}
             try:
                 await self.cambiar_salida(pedido)
             except (ValueError, OSError) as exc:
@@ -851,8 +873,8 @@ class Consola:
                 except (ValueError, KeyError, TypeError) as exc:
                     await ws.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
         self.clientes.discard(ws)
-        for canal in self._flashes_de.pop(ws, ()):   # pantalla cerrada con flash apretado
-            self.motor.poner_flash(canal, False)
+        for canal, universo in self._flashes_de.pop(ws, ()):   # pantalla cerrada con flash apretado
+            self.motor.poner_flash(canal, False, universo)
         for n in self._ejecutores_de.pop(ws, ()):    # ídem con un ejecutor en flash
             self.ejecutores.soltar(n)
         return ws
@@ -896,6 +918,21 @@ class Consola:
                 await self.difundir({"tipo": "wifi", "wifi_24": nuevo})
             await asyncio.sleep(15)
 
+    def mensaje_salida(self) -> dict:
+        """Salida en vivo para las pantallas: «valores» = universo 1 (512, como siempre) y
+        «universos» = los otros que tienen equipos o algo encendido ({"2": [512], …})."""
+        todo = self.motor.salidas()
+        usados = self.patch.universos_usados()
+        mensaje = {"tipo": "salida", "valores": list(todo[:CANALES])}
+        otros = {}
+        for u in range(2, UNIVERSOS + 1):
+            tramo = todo[(u - 1) * CANALES:u * CANALES]
+            if u <= usados or any(tramo):
+                otros[str(u)] = list(tramo)
+        if otros:
+            mensaje["universos"] = otros
+        return mensaje
+
     async def refrescar(self, _app) -> None:
         """Manda a las pantallas la salida real y el estado de la interfaz."""
         vueltas = 0
@@ -904,7 +941,7 @@ class Consola:
             if not self.clientes:
                 continue
             try:
-                mensaje = {"tipo": "salida", "valores": list(self.motor.salida())}
+                mensaje = self.mensaje_salida()
                 vueltas += 1
                 if vueltas % 10 == 0:
                     mensaje["interfaz"] = self.salida.estado()

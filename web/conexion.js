@@ -14,6 +14,12 @@ const SALIDAS = [
   ["ninguna", "Sin salida", "Sólo la pantalla y el 3D"],
 ];
 
+// Salidas de red por universo de la consola (Art-Net y/o sACN). La interfaz principal
+// (Bluetooth/USB) maneja un solo universo: siempre el 1.
+const RED_POR_DEFECTO = (u) => ({ artnet: false, artnet_ip: "255.255.255.255", artnet_universo: u - 1,
+  sacn: false, sacn_ip: "", sacn_universo: u, sacn_prioridad: 100 });
+const redDe = (cfg, u) => ({ ...RED_POR_DEFECTO(u), ...((cfg.universos || {})[u] || {}) });
+
 let info = null;          // última respuesta del servidor
 let eleccion = null;      // lo elegido en la ventana, todavía sin aplicar
 let vigia = 0;
@@ -97,6 +103,8 @@ function pintar() {
       <button class="tecla guardar" id="cx-aplicar" ${cambiado && !aplicando ? "" : "disabled"}>${aplicando ? "Conectando…" : "Conectar"}</button>
     </section>
 
+    ${pintarUniversosRed(i, cfg, cambiado)}
+
     ${diagnostico(i)}
 
     <section>
@@ -123,12 +131,73 @@ function pintar() {
   cuerpo.querySelectorAll("[data-salida]").forEach((b) => b.onclick = () => tocar({ salida: b.dataset.salida }));
   $("cx-bt").onchange = () => tocar({ puerto_bt: $("cx-bt").value });
   $("cx-usb").onchange = () => tocar({ puerto_usb: $("cx-usb").value });
-  $("cx-aplicar").onclick = () => {
+  const aplicar = () => {
     aplicando = true; pintar();
-    C.enviar({ tipo: "conexion_cambiar", ...eleccion });
+    // sólo se guardan los universos que mandan algo por la red
+    const universos = Object.fromEntries(Object.entries(eleccion.universos || i.config.universos || {})
+      .filter(([, d]) => d.artnet || d.sacn));
+    C.enviar({ tipo: "conexion_cambiar", ...eleccion, universos });
   };
+  $("cx-aplicar").onclick = aplicar;
+  $("cx-aplicar-red").onclick = aplicar;
+  // universos: cada cambio queda en «eleccion» hasta tocar Conectar / Aplicar
+  cuerpo.querySelectorAll("[data-red]").forEach((el) => el.onchange = () => {
+    const u = Number(el.closest("[data-universo]").dataset.universo);
+    const k = el.dataset.red;
+    const valor = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value.trim();
+    const base = eleccion || i.config;
+    const universos = {};
+    for (let x = 1; x <= (i.universos || 8); x++) universos[x] = redDe(base, x);
+    universos[u] = { ...universos[u], [k]: valor };
+    tocar({ universos });
+  });
   $("cx-actualizar").onclick = pedir;
   cuerpo.querySelectorAll("[data-windows]").forEach((b) => b.onclick = () => C.enviar({ tipo: "conexion_windows", que: b.dataset.windows }));
+}
+
+/** Tabla de universos: qué sale por cada uno (interfaz principal, Art-Net, sACN). */
+function pintarUniversosRed(i, cfg, cambiado) {
+  const extra = (i.salida && i.salida.extra) || [];
+  const envio = (u, prefijo) => {
+    const x = extra.find((e) => (e.universo_consola ?? 1) === u && e.nombre.startsWith(prefijo));
+    if (!x) return "";
+    return x.error ? `<span class="cx-envio mal">${esc(x.error)}</span>`
+      : `<span class="cx-envio">${esc(x.tramas_enviadas ?? 0)} enviados</span>`;
+  };
+  const filas = Array.from({ length: i.universos || 8 }, (_, k) => {
+    const u = k + 1, d = redDe(cfg, u);
+    return `
+      <div class="cx-universo" data-universo="${u}">
+        <b>${u}</b>
+        <span class="cx-principal">${u === 1 ? `<b>${esc((SALIDAS.find(([v]) => v === cfg.salida) || [, "—"])[1])}</b><br>interfaz principal` : "—"}</span>
+        <span class="cx-red">
+          <label><input type="checkbox" data-red="artnet" ${d.artnet ? "checked" : ""}> Art-Net</label>
+          <span class="${d.artnet ? "" : "apagado"}">
+            <input type="text" data-red="artnet_ip" value="${esc(d.artnet_ip)}" title="IP del nodo o de difusión (255.255.255.255, 2.255.255.255)" aria-label="IP Art-Net del universo ${u}">
+            <input type="number" data-red="artnet_universo" min="0" max="32767" value="${d.artnet_universo}" title="Universo Art-Net (empieza en 0)" aria-label="Universo Art-Net del universo ${u}">
+          </span>
+        </span>
+        <span class="cx-red">
+          <label><input type="checkbox" data-red="sacn" ${d.sacn ? "checked" : ""}> sACN</label>
+          <span class="${d.sacn ? "" : "apagado"}">
+            <input type="text" data-red="sacn_ip" value="${esc(d.sacn_ip)}" placeholder="multicast" title="Vacío = multicast (239.255.x.x, lo escuchan todos los nodos de ese universo); o la IP de un nodo" aria-label="IP sACN del universo ${u}">
+            <input type="number" data-red="sacn_universo" min="1" max="63999" value="${d.sacn_universo}" title="Universo sACN (1–63999)" aria-label="Universo sACN del universo ${u}">
+            <input type="number" data-red="sacn_prioridad" min="0" max="200" value="${d.sacn_prioridad}" title="Prioridad sACN (0–200; 100 normal)" aria-label="Prioridad sACN del universo ${u}">
+          </span>
+        </span>
+        <span>${envio(u, "Art-Net")}${envio(u, "sACN")}</span>
+      </div>`;
+  }).join("");
+  return `
+    <section>
+      <div class="cx-titulo-lista"><span class="rotulo">Universos: qué sale por cada uno</span>
+        <span class="cx-botones"><button class="tecla chica guardar" id="cx-aplicar-red" ${cambiado && !aplicando ? "" : "disabled"}>Aplicar</button></span></div>
+      <div class="cx-universos">
+        <div class="cx-universo cabeza"><span>U</span><span>Interfaz</span><span>Art-Net · IP · universo</span><span>sACN · IP (vacío = multicast) · universo · prioridad</span><span>Envío</span></div>
+        ${filas}
+      </div>
+      <p class="ayuda">La interfaz Bluetooth/USB lleva sólo el universo 1. Art-Net y sACN pueden ir en cualquier universo (también junto con la interfaz en el 1).</p>
+    </section>`;
 }
 
 window.addEventListener("dmx-conexion", (ev) => {
@@ -136,7 +205,7 @@ window.addEventListener("dmx-conexion", (ev) => {
   if (aplicando) { aplicando = false; eleccion = null; }
   if (eleccion && JSON.stringify(eleccion) === JSON.stringify(info.config)) eleccion = null;
   // no repintar mientras se está eligiendo en una lista (se cerraría sola)
-  const enLista = document.activeElement && document.activeElement.tagName === "SELECT"
+  const enLista = document.activeElement && ["SELECT", "INPUT"].includes(document.activeElement.tagName)
     && $("conexion-cuerpo").contains(document.activeElement);
   if ($("conexion-dialogo").open && !enLista) pintar();
 });
