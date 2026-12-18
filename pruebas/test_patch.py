@@ -20,7 +20,7 @@ def par(numero, direccion, nombre=None):
 
 class PruebasPatch(unittest.TestCase):
     def test_show_mis_luces(self):
-        datos = json.loads((RUTA_SHOWS / "mis-luces.json").read_text(encoding="utf-8"))
+        datos = json.loads(((RUTA_SHOWS.parent / "pruebas" / "datos" / "mis-luces.json")).read_text(encoding="utf-8"))
         p = Patch.desde_dict(PERFILES, datos["patch"])
         rangos = {e.nombre: (e.direccion, e.ultimo_canal(PERFILES)) for e in p.equipos}
         self.assertEqual(rangos["PAR 1"], (1, 7))

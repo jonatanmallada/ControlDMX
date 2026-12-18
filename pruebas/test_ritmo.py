@@ -45,7 +45,7 @@ class Pantalla:
 def consola():
     carpeta = Path(tempfile.mkdtemp())
     ruta = carpeta / "show.json"
-    shutil.copy(RUTA_SHOWS / "mis-luces.json", ruta)
+    shutil.copy((RUTA_SHOWS.parent / "pruebas" / "datos" / "mis-luces.json"), ruta)
     show = json.loads(ruta.read_text(encoding="utf-8"))
     patch = Patch.desde_dict(cargar_biblioteca(), show.pop("patch"))
     show["escenario"] = validar(show.get("escenario") or ejemplo())

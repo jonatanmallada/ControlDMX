@@ -18,7 +18,7 @@ from controldmx.motor import Motor  # noqa: E402
 from controldmx.patch import RUTA_SHOWS, Patch  # noqa: E402
 
 PATCH = Patch.desde_dict(cargar_biblioteca(),
-                         json.loads((RUTA_SHOWS / "mis-luces.json").read_text(encoding="utf-8"))["patch"])
+                         json.loads(((RUTA_SHOWS.parent / "pruebas" / "datos" / "mis-luces.json")).read_text(encoding="utf-8"))["patch"])
 RESUMEN = PATCH.resumen()
 # índice (desde 0) del primer canal del láser K800 en el show real (se movió de 51 a 101)
 L = next(e["direccion"] for e in RESUMEN if e["perfil"] == "generico/laser-k800") - 1

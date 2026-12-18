@@ -98,7 +98,7 @@ class PruebasServidorConfigurable(unittest.IsolatedAsyncioTestCase):
         self.biblio = self.carpeta / "biblioteca"
         shutil.copytree(RUTA_BIBLIOTECA, self.biblio)
         ruta = self.carpeta / "show.json"
-        shutil.copy(RUTA_SHOWS / "mis-luces.json", ruta)
+        shutil.copy((RUTA_SHOWS.parent / "pruebas" / "datos" / "mis-luces.json"), ruta)
         self.parches = [mock.patch.object(srv, "RUTA_BIBLIOTECA", self.biblio),
                         mock.patch.object(srv, "cargar_biblioteca", lambda: cargar_biblioteca(self.biblio))]
         for p in self.parches:

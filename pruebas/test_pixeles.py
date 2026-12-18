@@ -31,7 +31,7 @@ def consola_con_barras():
     barra de 12 a la izquierda (posición 1 colgada), matrix (2 colgada), barra de 8 a la derecha (6)."""
     carpeta = Path(tempfile.mkdtemp())
     ruta = carpeta / "show.json"
-    shutil.copy(RUTA_SHOWS / "mis-luces.json", ruta)
+    shutil.copy((RUTA_SHOWS.parent / "pruebas" / "datos" / "mis-luces.json"), ruta)
     show = json.loads(ruta.read_text(encoding="utf-8"))
     patch = show.pop("patch")
     patch += [
