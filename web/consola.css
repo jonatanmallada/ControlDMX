@@ -62,6 +62,12 @@ button:focus-visible, .fader:focus-visible { outline: 2px solid var(--gel); outl
 /* pantallas angostas: primero se van los rótulos, después el reloj */
 @media (max-width: 1500px) { .barra .control .rotulo, .marca span { display: none; } }
 @media (max-width: 1300px) { .reloj, .estado .medida { display: none; } }
+/* si igual no entra, la barra se achica y, como último recurso, pasa a dos renglones: nunca se corta */
+.barra { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 1750px) { .barra { gap: 10px; padding: 8px 12px; } .barra .tecla { padding: 0 10px; } .vistas button { padding-left: 9px; padding-right: 9px; } }
+@media (max-width: 1400px) { .barra { gap: 8px; } .vistas button { padding-left: 6px; padding-right: 6px; font-size: 13px; } }
+.conexion-envio { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 18px 16px; border-top: 1px solid #262a32; }
+.conexion-envio .control { display: flex; align-items: center; gap: 10px; }
 
 /* LED: apagado oscuro, encendido con brillo */
 .led {

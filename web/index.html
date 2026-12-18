@@ -34,12 +34,6 @@
     <span class="medida" id="interfaz-medida"></span>
   </div>
 
-  <div class="control" title="Actualizaciones por segundo hacia la interfaz">
-    <span class="rotulo">Velocidad</span>
-    <div class="segmentos" id="tasas"></div>
-  </div>
-
-  <button class="tecla" id="prueba"><span class="led"></span>Prueba de fundido</button>
   <button class="tecla" id="midi-abrir" title="Controlador MIDI"><span class="led" id="midi-led"></span>MIDI</button>
   <button class="tecla" id="remoto-abrir" title="Celular, VirtualDJ y OSC"><span class="led" id="remoto-led"></span>Remoto</button>
   <button class="tecla" id="deshacer" title="Deshacer el último cambio guardado (Ctrl+Z)">↶ Deshacer</button>
@@ -392,6 +386,13 @@
     <button class="tecla" id="conexion-cerrar">Cerrar</button>
   </header>
   <div class="conexion-cuerpo" id="conexion-cuerpo"><div class="ayuda">Buscando puertos…</div></div>
+  <div class="conexion-envio">
+    <div class="control" title="Actualizaciones por segundo hacia la interfaz">
+      <span class="rotulo">Velocidad (por segundo)</span>
+      <div class="segmentos" id="tasas"></div>
+    </div>
+    <button class="tecla" id="prueba" title="Sube y baja los canales 1 a 16 para ver si llega la señal"><span class="led"></span>Prueba de fundido</button>
+  </div>
 </dialog>
 
 <dialog class="mapeo remoto-dialogo" id="remoto-dialogo" aria-labelledby="remoto-titulo">
