@@ -28,6 +28,7 @@ from .ejecutores import Ejecutores, info as info_ejecutores
 from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
 from .humo import Humo
+from .luz import ATRIBUTOS_COLOR, curva, kelvin_a_rgb, mezclar, tramo_sin_efecto, visible
 from .motor import Motor
 from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
@@ -126,10 +127,17 @@ class Consola:
             valores = self.programador.get(e["numero"])
             if not valores:
                 continue
+            # dimmer virtual: una luz sin canal de intensidad (PAR RGB de 3 canales, barras)
+            # guarda igual la intensidad pedida y se la aplica a los colores
+            virtual = None
+            if "intensidad|*" in valores and not any(c["atributo"] == "intensidad" for c in e["canales"]):
+                virtual = curva(valores["intensidad|*"] / 255, e.get("fisico"))
             for i, c in enumerate(e["canales"]):
                 clave = f'{c["atributo"]}|{c.get("celda", "")}'
                 v = valores.get(clave, valores.get(f'{c["atributo"]}|*'))
                 if v is not None:
+                    if virtual is not None and c["atributo"] in ATRIBUTOS_COLOR:
+                        v = round(v * virtual)
                     canales[e["inicio"] + i] = max(0, min(255, int(v)))
         self._prog_canales = canales
 
@@ -139,8 +147,19 @@ class Consola:
 
     def prog_poner(self, numeros, atributo: str, valor: float, celda: str = "*") -> None:
         for e in self._equipos(numeros):
-            if any(c["atributo"] == atributo for c in e["canales"]):
+            tiene = any(c["atributo"] == atributo for c in e["canales"])
+            # sin canal de intensidad pero con colores: queda como dimmer virtual
+            virtual = atributo == "intensidad" and not tiene and any(
+                c["atributo"] in ATRIBUTOS_COLOR for c in e["canales"])
+            if tiene or virtual:
                 valores = self.programador.setdefault(e["numero"], {})
+                if virtual and not any(k.split("|")[0] in ATRIBUTOS_COLOR for k in valores):
+                    # todavía sin color en el programador: se toma el que está dando la luz
+                    # (sin dimmer virtual previo), así bajar la intensidad no la cambia de color
+                    salida = self.motor.salida()
+                    for i, c in enumerate(e["canales"]):
+                        if c["atributo"] in ATRIBUTOS_COLOR and e["inicio"] - 1 + i < len(salida):
+                            valores[f'{c["atributo"]}|{c.get("celda", "") or "*"}'] = salida[e["inicio"] - 1 + i]
                 if celda == "*":                   # para toda la luz: borra lo puesto por celda (p. ej. «Un solo punto»)
                     for clave in [k for k in valores if k.startswith(f"{atributo}|")]:
                         del valores[clave]
@@ -159,23 +178,25 @@ class Consola:
         self._calcular_programador()
         return r["avisos"]
 
-    def prog_color(self, numeros, r: int, g: int, b: int) -> None:
-        """Color para las luces elegidas. Con canal blanco, la parte blanca va al LED blanco.
+    def prog_color(self, numeros, r: int, g: int, b: int, uv: int = 0, kelvin: Optional[float] = None) -> None:
+        """Color para las luces elegidas, con la mezcla central (luz.py): la parte blanca al
+        LED blanco, los cálidos con ámbar, UV aparte (simulado con violeta si la luz no tiene)
+        y la ganancia de su perfil. Con «kelvin» se pide un blanco de esa temperatura.
         Si la luz tiene intensidad y todavía no se tocó, se lleva a fondo para que se vea."""
+        rgb = kelvin_a_rgb(kelvin) if kelvin else tuple(max(0, min(255, int(x))) / 255 for x in (r, g, b))
         for e in self._equipos(numeros):
             atributos = {c["atributo"] for c in e["canales"]}
             valores = self.programador.setdefault(e["numero"], {})
-            blanco = min(r, g, b) if "color.blanco" in atributos else 0
-            for atr, v in (("color.rojo", r - blanco), ("color.verde", g - blanco),
-                           ("color.azul", b - blanco), ("color.blanco", blanco)):
-                if atr in atributos:
-                    valores[f"{atr}|*"] = max(0, min(255, int(v)))
+            for atr, v in mezclar(rgb, atributos, e.get("fisico"), max(0, min(255, int(uv))) / 255).items():
+                for clave in [k for k in valores if k.startswith(f"{atr}|")]:
+                    del valores[clave]                # color para toda la luz (también las celdas)
+                valores[f"{atr}|*"] = int(round(v * 255))
             if "intensidad" in atributos and "intensidad|*" not in valores:
                 valores["intensidad|*"] = 255
             # que la luz obedezca: programa interno / macro en «ninguno»
-            for c in e["canales"]:
+            for i, c in enumerate(e["canales"]):
                 if c["atributo"] in ("efecto.programa", "color.macro") and f'{c["atributo"]}|*' not in valores:
-                    valores[f'{c["atributo"]}|*'] = 0
+                    valores[f'{c["atributo"]}|*'] = tramo_sin_efecto(e["rangos"][i] if i < len(e["rangos"]) else [])
         self._calcular_programador()
 
     def prog_limpiar(self, numeros=None) -> None:
@@ -495,9 +516,9 @@ class Consola:
                  for i, c in enumerate(e["canales"])
                  if not c.get("celda") or c["atributo"] not in {x["atributo"] for x in e["canales"] if not x.get("celda")}}
             dim = v.get("intensidad", 255) / 255
-            w = v.get("color.blanco", 0)
-            r, g, b = (min(255, v.get(a, 0) + w) for a in ("color.rojo", "color.verde", "color.azul"))
-            if not any(a.startswith("color.") for a in v):
+            # lo que se ve con todos los LED (blanco, ámbar, lima y UV incluidos; luz.visible)
+            r, g, b = (min(255, x * 255) for x in visible(v, e.get("fisico")))
+            if not any(a in ATRIBUTOS_COLOR for a in v):
                 r = g = b = 255 if v.get("laser.modo", 0) >= 70 else 0
             colores.append("#%02x%02x%02x" % tuple(int(x * dim) for x in (r, g, b)))
         return colores
@@ -758,7 +779,10 @@ class Consola:
                     self.prog_poner(mensaje["numeros"], str(mensaje["atributo"]), float(mensaje["valor"]),
                                     str(mensaje.get("celda", "*")))
                 elif tipo == "prog_color":
-                    self.prog_color(mensaje["numeros"], int(mensaje["r"]), int(mensaje["g"]), int(mensaje["b"]))
+                    kelvin = mensaje.get("kelvin")
+                    self.prog_color(mensaje["numeros"], int(mensaje.get("r", 0)), int(mensaje.get("g", 0)),
+                                    int(mensaje.get("b", 0)), int(mensaje.get("uv", 0)),
+                                    float(kelvin) if kelvin else None)
                 else:
                     self.prog_limpiar(mensaje.get("numeros"))
             except (ValueError, KeyError, TypeError) as exc:

@@ -6,14 +6,18 @@
   "fuente": "Tabla «DMX512 Channel Description» del manual impreso (foto del usuario, 2026-12-17)",
   "fisico": {
     "leds": "18 LED RGB",
+    "cantidad_leds": 18,
     "apertura_grados": 25,
+    "diametro_m": 0.18,
     "potencia_w": 20,
-    "estimado": ["apertura_grados", "potencia_w"],
+    "curva_dimmer": "lineal",
+    "estimado": ["apertura_grados", "diametro_m", "potencia_w"],
     "nota_estimado": "No hay ficha publicada del modelo; valores típicos de PAR 18×1 W RGB. Corregir si se mide."
   },
   "notas": [
     "Para recibir DMX el display tiene que mostrar la dirección (d001–d512). Los menús CL, CE, CP, CF, bEbE, R/G/B y Co son modos autónomos sin consola.",
-    "Canal 6 en 0–49 deja el control manual de los canales 1 a 5; del 50 en adelante la luz corre su propio programa."
+    "Canal 6 en 0–49 deja el control manual de los canales 1 a 5; del 50 en adelante la luz corre su propio programa (las escenas nunca lo usan).",
+    "Sin LED blanco: el blanco sale de rojo + verde + azul a fondo. Si el blanco tira a un color, corregilo con la ganancia (Biblioteca › Corrección de color)."
   ],
   "modos": [
     {
@@ -27,8 +31,8 @@
           "n": 5, "atributo": "obturador", "nombre": "Estrobo",
           "rangos": [
             { "desde": 0, "hasta": 3, "nombre": "Sin estrobo", "tipo": "abierto" },
-            { "desde": 4, "hasta": 255, "nombre": "Estrobo", "tipo": "estrobo",
-              "nota": "El manual no dice el sentido; normalmente lento → rápido. Confirmar con la luz." }
+            { "desde": 4, "hasta": 255, "nombre": "Estrobo (lento → rápido)", "tipo": "estrobo",
+              "nota": "El manual no dice el sentido; normalmente lento → rápido. Medir con Biblioteca › Medir velocidad." }
           ]
         },
         {

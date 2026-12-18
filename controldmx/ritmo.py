@@ -22,6 +22,7 @@ from collections import deque
 from typing import Callable, Optional
 
 from .escenas import ENERGIAS, Aspecto, EscenaPropia, _en_rango, _rango, escribir_equipo
+from .luz import dmx_para_hz, hz_de_intensidad
 from .protocolo import CANALES
 
 GOLPES = (8, 16, 32)
@@ -282,10 +283,16 @@ class AlRitmo:
                 atr = c["atributo"]
                 if atr in ("intensidad", "color.rojo", "color.verde", "color.azul", "color.blanco"):
                     universo[dmx - 1] = 255
+                elif atr in ("color.ambar", "color.lima", "color.uv"):
+                    universo[dmx - 1] = 0             # blanco frío y seco: sin ámbar, lima ni UV
                 elif atr == "obturador":
                     canal = {"rangos": rangos[i] if i < len(rangos) else []}
-                    rr = _rango(canal, "estrobo") or _rango(canal, "abierto")
-                    universo[dmx - 1] = _en_rango(rr, 0.9) if rr else 255
+                    rr = _rango(canal, "estrobo")
+                    if rr:                                # ~18 destellos por segundo (medidos si se puede)
+                        universo[dmx - 1] = dmx_para_hz(rr, hz_de_intensidad(0.9))
+                    else:
+                        rr = _rango(canal, "abierto")
+                        universo[dmx - 1] = _en_rango(rr, 0.9) if rr else 255
 
     def estado(self) -> dict:
         ahora = self._reloj()

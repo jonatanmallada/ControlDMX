@@ -22,7 +22,7 @@ El píxel 1 queda a la izquierda vista desde el público y, en una matrix, arrib
 import math
 import re
 
-from .protocolo import CANALES
+from .luz import valores_luz
 
 REPARTOS_PIXEL = {
     "entera": "Cada barra entera (una luz)",
@@ -123,20 +123,15 @@ def _mezclar(a: tuple, b: tuple, f: float) -> tuple:
 
 
 def _poner_color(universo: bytearray, equipo: dict, celdas, rgb: tuple, nivel: float) -> None:
-    """Color y nivel en los canales de esas celdas (la parte blanca al LED blanco si hay)."""
-    tiene_blanco = any(c["atributo"] == "color.blanco" and c.get("celda") in celdas for c in equipo["canales"])
-    tiene_dimmer = any(c["atributo"] == "intensidad" and c.get("celda") in celdas for c in equipo["canales"])
-    r, g, b = rgb
-    blanco = min(r, g, b) if tiene_blanco else 0.0
-    nivel_color = 1.0 if tiene_dimmer else nivel
-    valores = {"color.rojo": (r - blanco) * nivel_color, "color.verde": (g - blanco) * nivel_color,
-               "color.azul": (b - blanco) * nivel_color, "color.blanco": blanco * nivel_color,
-               "intensidad": nivel}
+    """Color y nivel en los canales de esas celdas (mezcla central de luz.py: blanco,
+    ámbar y UV al LED que corresponda, ganancia y dimmer virtual sin intensidad)."""
+    atributos = {c["atributo"] for c in equipo["canales"] if c.get("celda") in celdas}
+    valores = valores_luz(atributos, equipo.get("fisico") or {}, rgb, nivel, uv_auto=True)
     for i, c in enumerate(equipo["canales"]):
         dmx = equipo.get("inicio", equipo["direccion"]) + i
-        if dmx > CANALES or c.get("celda") not in celdas or c["atributo"] not in valores:
+        if dmx > len(universo) or c.get("celda") not in celdas or c["atributo"] not in valores:
             continue
-        universo[dmx - 1] = max(0, min(255, int(round(valores[c["atributo"]] * 255))))
+        universo[dmx - 1] = max(0, min(255, valores[c["atributo"]]))
 
 
 def nivel_pixel(energia: str, i: int, n: int, t: float, golpe: float, orden: int = 0) -> float:

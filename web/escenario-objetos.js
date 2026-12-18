@@ -312,12 +312,13 @@ function medirSalida() {
     if (!e.canales) continue;
     const val = (atributo) => {
       const i = e.canales.findIndex((c) => c.atributo === atributo);
-      return i < 0 ? null : (salida[e.direccion - 1 + i] || 0) / 255;
+      return i < 0 ? null : (salida[(e.inicio ?? e.direccion) - 1 + i] || 0) / 255;
     };
-    const R = val("color.rojo"), G = val("color.verde"), B = val("color.azul");
-    if (R === null && G === null && B === null) continue;
-    const dim = val("intensidad"), w = val("color.blanco") || 0, k = dim === null ? 1 : dim;
-    r += ((R || 0) + w) * k; g += ((G || 0) + w) * k; b += ((B || 0) + w) * k;
+    // mezcla real de todos los LED (blanco, ámbar, lima, UV; web/luz.js)
+    const { rgb, hay } = C.luz.visible(val, e.fisico);
+    if (!hay) continue;
+    const dim = val("intensidad"), k = dim === null ? 1 : dim;
+    r += rgb[0] * k; g += rgb[1] * k; b += rgb[2] * k;
     cuantas++;
   }
   const m = Math.max(r, g, b);

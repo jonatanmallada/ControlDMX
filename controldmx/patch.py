@@ -177,7 +177,8 @@ class Patch:
                 "notas": list(p.notas) if p else [],
                 "fisico": dict(p.fisico) if p else {},
                 "rangos": [[{"desde": r.desde, "hasta": r.hasta, "tipo": r.tipo, "nombre": r.nombre,  # el 3D usa el nombre
-                             **({"hz": [list(p) for p in r.hz]} if r.hz else {})}
+                             **({"hz": [list(p) for p in r.hz]} if r.hz else {}),
+                             **({"color": r.color} if r.color else {})}
                             for r in c.rangos]
                            for c in (m.canales if m else ())],
             })

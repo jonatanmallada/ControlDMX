@@ -39,8 +39,23 @@ function leer(e, atributo, celda = "") {
   const v = C.estado.salida[(e.inicio ?? e.direccion) - 1 + i] || 0;
   const r = (e.rangos[i] || []).find((x) => x.desde <= v && v <= x.hasta);
   return { v, n: v / 255, tipo: r ? r.tipo : "", nombre: r ? r.nombre : "",
-           desde: r ? r.desde : 0, hasta: r ? r.hasta : 255, hz: r && r.hz ? r.hz : null };
+           desde: r ? r.desde : 0, hasta: r ? r.hasta : 255, hz: r && r.hz ? r.hz : null,
+           color: r && r.color ? r.color : "" };
 }
+
+/**
+ * Color que se ve con todos los LED de la luz (o de una celda): rojo, verde, azul, blanco,
+ * ámbar, lima y UV, con la ganancia del perfil deshecha (web/luz.js, la misma cuenta
+ * que controldmx/luz.py). null si la luz no tiene canales de color.
+ */
+function colorLuz(e, celda = "") {
+  const { rgb, hay } = C.luz.visible((a) => { const x = leer(e, a, celda); return x ? x.n : null; }, e.fisico);
+  return hay ? new THREE.Color(rgb[0], rgb[1], rgb[2]) : null;
+}
+
+/** Destellos por segundo estimados de un tramo de estrobo sin medir: 1 → 20 a lo largo del
+ * tramo (igual que controldmx/luz.py, así la consola pide y el 3D muestra lo mismo). */
+const hzEstimado = (c) => 1 + 19 * Math.min(1, Math.max(0, (c.v - c.desde) / Math.max(1, c.hasta - c.desde)));
 
 /**
  * Destellos por segundo del tramo en el valor actual. Si el tramo tiene puntos medidos con
@@ -123,9 +138,12 @@ function materialHaz() {
 
 /** Cono de luz con su foco: el haz sale del origen hacia +z local. */
 class Haz {
-  constructor(padre, aperturaGrados, conFoco = true) {
+  /** «radioBoca»: el haz nace del tamaño de la lente (PAR) en vez de un punto. */
+  constructor(padre, aperturaGrados, conFoco = true, radioBoca = 0) {
     const medio = THREE.MathUtils.degToRad(aperturaGrados / 2);
-    const geo = new THREE.ConeGeometry(Math.tan(medio) * LARGO_HAZ, LARGO_HAZ, Obj.calidad().segmentos, 1, true);
+    const geo = radioBoca > 0
+      ? new THREE.CylinderGeometry(radioBoca, radioBoca + Math.tan(medio) * LARGO_HAZ, LARGO_HAZ, Obj.calidad().segmentos, 1, true)
+      : new THREE.ConeGeometry(Math.tan(medio) * LARGO_HAZ, LARGO_HAZ, Obj.calidad().segmentos, 1, true);
     geo.translate(0, -LARGO_HAZ / 2, 0);
     geo.rotateX(-Math.PI / 2);
     this.cono = new THREE.Mesh(geo, materialHaz());
@@ -567,28 +585,83 @@ function armarTripode(s, g, base) {
 
 function caja(a, b, c, mat = carcasa) { return new THREE.Mesh(new THREE.BoxGeometry(a, b, c), mat); }
 
-/** PAR LED: lata con lira, un haz. */
+/** Posiciones de «n» LED en panal (uno al centro y anillos de 6, 12, 18…), radio 1. */
+function panalLeds(n) {
+  let anillos = 0;
+  while (1 + 3 * anillos * (anillos + 1) < n) anillos++;
+  const puntos = [[0, 0]];
+  for (let k = 1; k <= anillos && puntos.length < n; k++) {
+    for (let j = 0; j < 6 * k && puntos.length < n; j++) {
+      const a = (j / (6 * k)) * Math.PI * 2;
+      puntos.push([Math.cos(a) * k / (anillos + 0.5), Math.sin(a) * k / (anillos + 0.5)]);
+    }
+  }
+  return { puntos, paso: 1 / (anillos + 0.5) };
+}
+
+/**
+ * PAR LED (mejora 2026-12-18): lata con aro y lira, lente con sus LED (la cantidad del
+ * perfil, fisico.cantidad_leds o el número de fisico.leds) y un haz ancho que nace del
+ * tamaño de la lente con la apertura del perfil. El color es la mezcla real de todos sus
+ * LED (blanco, ámbar, lima y UV incluidos), con el dimmer y el estrobo de la luz.
+ */
 function armarPar(g, e) {
-  const lira = caja(0.3, 0.025, 0.04, metal); lira.position.y = -0.14; g.add(lira);
-  const lata = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.14, 28), carcasa);
-  lata.rotation.x = Math.PI / 2;
-  g.add(lata);
-  const frente = new THREE.Group(); frente.position.z = 0.071; g.add(frente);
-  const haz = new Haz(frente, e.fisico.apertura_grados || 25);
+  const f = e.fisico || {};
+  const radio = Math.max(0.06, Math.min(0.2, (f.diametro_m || 0.2) / 2));
+  const largo = radio * 1.5;
+  const nLeds = Math.max(1, Math.min(91, f.cantidad_leds || parseInt(f.leds, 10) || 18));
+  // lira (horquilla en U) con las perillas del eje
+  const ancho = radio + 0.025;
+  const base = caja(ancho * 2 + 0.02, 0.012, 0.05, metal); base.position.set(0, -radio - 0.03, 0); g.add(base);
+  for (const s of [-1, 1]) {
+    const brazo = caja(0.012, radio + 0.03, 0.04, metal); brazo.position.set(s * ancho, -(radio + 0.03) / 2, 0); g.add(brazo);
+    const perilla = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), carcasa);
+    perilla.rotation.z = Math.PI / 2; perilla.position.set(s * (ancho + 0.016), 0, 0); g.add(perilla);
+  }
+  // lata: un poco más angosta atrás, con aro adelante
+  const lata = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio * 0.82, largo, 32), carcasa);
+  lata.rotation.x = Math.PI / 2; g.add(lata);
+  // la boca (frente de la lata), con el eje de la lira en el medio de la lata
+  const boca = new THREE.Group(); boca.position.z = largo / 2; g.add(boca);
+  const aro = new THREE.Mesh(new THREE.TorusGeometry(radio, radio * 0.07, 8, 32), metal);
+  aro.position.z = 0.002; boca.add(aro);
+  const lente = new THREE.Mesh(new THREE.CircleGeometry(radio * 0.95, 32), new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.3, metalness: 0.2 }));
+  lente.position.z = 0.003; boca.add(lente);
+  // los LED: todos comparten el material (una luz = un color)
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const { puntos, paso } = panalLeds(nLeds);
+  const ledGeo = new THREE.CircleGeometry(radio * 0.85 * paso * 0.42, 12);
+  for (const [x, y] of puntos) {
+    const led = new THREE.Mesh(ledGeo, ledMat);
+    led.position.set(x * radio * 0.85, y * radio * 0.85, 0.005);
+    boca.add(led);
+  }
+  const frente = new THREE.Group(); frente.position.z = 0.006; boca.add(frente);
+  const haz = new Haz(frente, f.apertura_grados || 25, true, radio * 0.85);
+  haz.lente.visible = false;                         // la lente con LED ya está dibujada
+  const blanco = new THREE.Color(1, 1, 1);
   return (t) => {
-    const dim = leer(e, "intensidad"), r = leer(e, "color.rojo"), v = leer(e, "color.verde"), a = leer(e, "color.azul");
+    const dim = leer(e, "intensidad"), macro = leer(e, "color.macro");
     const prog = leer(e, "efecto.programa"), estro = leer(e, "obturador"), vel = leer(e, "efecto.velocidad");
-    let color = new THREE.Color(r ? r.n : 1, v ? v.n : 1, a ? a.n : 1);
+    // sin canales de color (PAR blanco de un solo canal): luz blanca
+    let color = colorLuz(e) || blanco.clone();
     let nivel = dim ? dim.n : 1;
+    // macro de color con su color anotado en el perfil (tramo tipo «color»)
+    if (macro && macro.tipo === "color" && macro.color) color = new THREE.Color(macro.color);
+    else if (macro && macro.tipo === "programa") color = programaInterno(macro.nombre, t, vel ? vel.n : 0.5).color;
     // 0–49 del canal de programa = sin programa: la luz obedece a intensidad/colores
     if (prog && prog.tipo === "programa") {
       const p = programaInterno(prog.nombre, t, vel ? vel.n : 0.5);
       color = p.color;
       nivel = p.nivel;                     // el programa interno maneja su propio brillo
     }
-    if (estro && estro.tipo === "estrobo" && !parpadeo(t, hzEstrobo(estro, 1 + (estro.v - estro.desde) / 12))) nivel = 0;
+    if (estro && estro.tipo === "estrobo" && !parpadeo(t, hzEstrobo(estro, hzEstimado(estro)))) nivel = 0;
+    if (estro && estro.tipo === "cerrado") nivel = 0;
     const m = Math.max(color.r, color.g, color.b);
-    haz.poner(m > 0 ? color.multiplyScalar(1 / m) : color, nivel * m);
+    const tono = m > 0 ? color.multiplyScalar(1 / m) : color;
+    const brillo = nivel * Math.min(1, m);
+    haz.poner(tono, brillo);
+    ledMat.color.copy(tono).multiplyScalar(Math.min(1, brillo * 1.8));
   };
 }
 
@@ -781,11 +854,9 @@ function armarDobleCabeza(g, e, m) {
       }
       h.incl.rotation.x = THREE.MathUtils.degToRad(ang);
 
-      const r = leer(e, "color.rojo", h.celda), v = leer(e, "color.verde", h.celda);
-      const a = leer(e, "color.azul", h.celda), w = leer(e, "color.blanco", h.celda);
-      const blanco = w ? w.n * 0.9 : 0;
-      let color = new THREE.Color((r ? r.n : 0) + blanco, (v ? v.n : 0) + blanco, (a ? a.n : 0) + blanco);
-      if (macro && macro.tipo === "programa") color = programaInterno(macro.nombre, t + k * 0.5, 0.4).color;
+      let color = colorLuz(e, h.celda) || new THREE.Color(0, 0, 0);
+      if (macro && macro.tipo === "color" && macro.color) color = new THREE.Color(macro.color);
+      else if (macro && macro.tipo === "programa") color = programaInterno(macro.nombre, t + k * 0.5, 0.4).color;
       // En automático la luz corre su programa completo: además de girar, cambia de color
       // sola y no hace caso a los colores de la consola (usuario 2026-12-18: en la escena
       // Reggaetón la cabeza real prende verde y azul mientras gira). Los colores exactos y
@@ -840,10 +911,7 @@ function armarDobleCara(g, e, m) {
     incl.rotation.x = -Math.PI / 2 + THREE.MathUtils.degToRad(
       motores.seguir("tilt", ((tilt ? tilt.n : 0.5) - 0.5) * tiltRango * signo(m, "tilt"), dt));
     lados.forEach((l, k) => {
-      const r = leer(e, "color.rojo", l.celda), v = leer(e, "color.verde", l.celda);
-      const a = leer(e, "color.azul", l.celda), w = leer(e, "color.blanco", l.celda);
-      const blanco = w ? w.n * 0.9 : 0;
-      let color = new THREE.Color((r ? r.n : 0) + blanco, (v ? v.n : 0) + blanco, (a ? a.n : 0) + blanco);
+      let color = colorLuz(e, l.celda) || new THREE.Color(0, 0, 0);
       if (macro && macro.v > 10) color = programaInterno("degradado", t + k, macro.n).color;
       let nivel = dim ? dim.n : 1;
       const estro = leer(e, "obturador", l.celda);
@@ -893,14 +961,13 @@ function armarBarra(g, e) {
   return (t) => {
     const dimGeneral = leer(e, "intensidad");
     const estro = leer(e, "obturador");
-    const corte = estro && estro.tipo === "estrobo" && !parpadeo(t, hzEstrobo(estro, 1 + (estro.v - estro.desde) / 12));
+    const corte = estro && estro.tipo === "estrobo" && !parpadeo(t, hzEstrobo(estro, hzEstimado(estro)));
     suma.setRGB(0, 0, 0);
     let brillo = 0;
     for (const p of pixeles) {
-      const r = leer(e, "color.rojo", p.celda), v = leer(e, "color.verde", p.celda), a = leer(e, "color.azul", p.celda);
-      const w = leer(e, "color.blanco", p.celda), dim = leer(e, "intensidad", p.celda) || dimGeneral;
-      const blanco = w ? w.n * 0.9 : 0;
-      const color = new THREE.Color((r ? r.n : 0) + blanco, (v ? v.n : 0) + blanco, (a ? a.n : 0) + blanco);
+      const dim = leer(e, "intensidad", p.celda) || dimGeneral;
+      // mezcla real de los LED del píxel (blanco, ámbar, UV… si los tiene)
+      const color = colorLuz(e, p.celda) || new THREE.Color(0, 0, 0);
       const nivel = corte ? 0 : (dim ? dim.n : 1);
       const pico = Math.max(color.r, color.g, color.b);
       const tono = pico > 0 ? color.multiplyScalar(1 / pico) : color;

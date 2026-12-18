@@ -21,6 +21,7 @@ from typing import Callable, Optional
 
 from .escenas import _a_dmx_grados, _hsl, _rango, _rgb, azar
 from .grupos import ordenar, partir
+from .luz import ATRIBUTOS_COLOR, dmx_para_hz, hz_de_intensidad, mezclar, tramo_sin_efecto, valores_luz
 from .protocolo import CANALES_TOTALES
 from .pixeles import REPARTOS_PIXEL, elementos
 
@@ -274,9 +275,10 @@ class Ejecutores:
     def _accion(self, datos: dict, equipos: list, montajes: dict) -> dict:
         accion = datos.get("accion")
         objetivo = {}
-        r, g, b = _rgb(datos.get("color", "#ff0000")) if accion == "color" else (1.0, 1.0, 1.0)
+        rgb = _rgb(datos.get("color", "#ff0000")) if accion == "color" else (1.0, 1.0, 1.0)
         for x in equipos:
-            tiene_blanco = any(c["atributo"] == "color.blanco" for c in x["canales"])
+            # mezcla central: blanco puro → LED blanco; cálidos con ámbar; ganancia del perfil
+            luz = valores_luz({c["atributo"] for c in x["canales"]}, x.get("fisico") or {}, rgb, 1.0)
             for i, c in enumerate(x["canales"]):
                 canal = {**c, "rangos": x["rangos"][i] if i < len(x["rangos"]) else []}
                 atr, celda, dmx = c["atributo"], c.get("celda", ""), _inicio(x) + i
@@ -292,17 +294,14 @@ class Ejecutores:
                 elif accion in ("blanco", "color", "estrobo"):
                     if atr == "intensidad":
                         v = 255
-                    elif atr in ("color.rojo", "color.verde", "color.azul", "color.blanco"):
-                        if accion == "color" or not tiene_blanco:
-                            v = {"color.rojo": r, "color.verde": g, "color.azul": b}.get(atr, 0) * 255
-                        else:                                   # blanco puro → LED blanco
-                            v = 255 if atr == "color.blanco" else 0
+                    elif atr in ATRIBUTOS_COLOR:
+                        v = luz.get(atr, 0)
                     elif atr in ("efecto.programa", "color.macro"):
-                        v = 0
+                        v = tramo_sin_efecto(canal["rangos"])
                     elif atr == "obturador":
                         if accion == "estrobo":
                             rr = _rango(canal, "estrobo")
-                            v = round(rr["desde"] + (rr["hasta"] - rr["desde"]) * 0.92) if rr else 230
+                            v = dmx_para_hz(rr, hz_de_intensidad(0.92)) if rr else 230
                         elif not celda.startswith("Tira"):
                             rr = _rango(canal, "abierto")
                             v = rr["desde"] if rr else 0
@@ -360,6 +359,15 @@ class Ejecutores:
                     fase_luz = (k / total * reparto) if total > 1 else 0.0
                 vueltas = golpe / ciclo + capa.get("desfase", 0) + fase_luz
                 w = forma(capa["forma"], vueltas, semilla=vueltas * 2 + k * 13)
+                mezcla = {}
+                if atr == "color":
+                    if len(colores) >= 2:
+                        rgb = tuple(p + (q - p) * w for p, q in zip(colores[0], colores[1]))
+                    else:
+                        rgb = _hsl(vueltas % 1.0)
+                    # mezcla central: los colores del efecto usan blanco/ámbar/UV si la luz los tiene
+                    mezcla = mezclar(rgb, {c["atributo"] for c in x["canales"]
+                                           if celdas is None or c.get("celda", "") in celdas}, x.get("fisico") or {})
                 for i, c in enumerate(x["canales"]):
                     if celdas is not None and c.get("celda", "") not in celdas:
                         continue                           # otro píxel de la misma barra
@@ -367,14 +375,8 @@ class Ejecutores:
                     a = c["atributo"]
                     if atr == "intensidad" and a == "intensidad":
                         objetivo[dmx] = round(255 * (1 - tamano + tamano * w))
-                    elif atr == "color" and a in ("color.rojo", "color.verde", "color.azul"):
-                        if len(colores) >= 2:
-                            rgb = tuple(p + (q - p) * w for p, q in zip(colores[0], colores[1]))
-                        else:
-                            rgb = _hsl(vueltas % 1.0)
-                        objetivo[dmx] = round(255 * rgb[("color.rojo", "color.verde", "color.azul").index(a)])
-                    elif atr == "color" and a == "color.blanco":
-                        objetivo[dmx] = 0
+                    elif atr == "color" and a in ATRIBUTOS_COLOR:
+                        objetivo[dmx] = round(255 * mezcla.get(a, 0.0))
                     elif (atr == "pan" and a == "posicion.pan") or (atr == "tilt" and a == "posicion.tilt"):
                         if x["tipo"] == "laser":
                             continue                       # el láser no se mueve con efectos (seguridad)
@@ -386,8 +388,7 @@ class Ejecutores:
                 propios = [(i, c) for i, c in enumerate(x["canales"])
                            if celdas is None or c.get("celda", "") in celdas]
                 if atr == "intensidad" and not any(c["atributo"] == "intensidad" for _, c in propios):
-                    color = [(_inicio(x) + i) for i, c in propios
-                             if c["atributo"] in ("color.rojo", "color.verde", "color.azul", "color.blanco")]
+                    color = [(_inicio(x) + i) for i, c in propios if c["atributo"] in ATRIBUTOS_COLOR]
                     # un píxel apagado no se vería correr: la persecución lo prende en blanco
                     # (si otra capa del efecto ya puso color, se escala ese color)
                     actual = {d: objetivo.get(d, universo[d - 1]) for d in color}

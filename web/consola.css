@@ -760,6 +760,36 @@ body.solo-3d .ejecutores { display: none; }
 }
 .prog-muestra:active { transform: scale(.95); }
 .prog-color-fila { display: flex; align-items: center; gap: 10px; }
+/* selector de color de los PAR (2026-12-18): rueda, vista, temperatura y UV */
+.prog-color-cuerpo { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.prog-color-lado { flex: 1 1 200px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.prog-rueda {
+  position: relative; width: 150px; aspect-ratio: 1; border-radius: 50%; flex: none; touch-action: none; cursor: crosshair;
+  background: radial-gradient(circle closest-side, #fff, rgba(255,255,255,0)),
+              conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00);
+  border: 1px solid rgba(255,255,255,.18); box-shadow: 0 0 18px rgba(0,0,0,.35) inset;
+}
+.prog-rueda:focus-visible { outline: 2px solid var(--luz-2); outline-offset: 3px; }
+.prog-rueda-punto {
+  position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; pointer-events: none;
+  background: var(--gel); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 10px var(--gel);
+}
+.prog-vista { display: flex; align-items: center; gap: 10px; }
+.prog-vista-muestra { width: 46px; height: 30px; border-radius: 8px; background: var(--m); border: 1px solid rgba(255,255,255,.2);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--m) 45%, transparent); }
+.prog-vista .prog-picker { margin-left: auto; }
+.prog-temp { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.prog-temp > .rotulo:first-child { flex-basis: 100%; }
+.prog-temp-botones { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.prog-temp-botones .tecla { display: flex; flex-direction: column; align-items: center; line-height: 1.1;
+  border-bottom: 3px solid var(--m); }
+.prog-temp-botones small { font-size: 10px; color: var(--tenue); }
+.prog-kelvin { flex: 1; accent-color: #ffc070;
+  background: linear-gradient(90deg, #ff8a12, #ffc58f, #fff4ea, #dce6ff, #c9d9ff); border-radius: 6px; height: 10px; }
+.prog-uv-fila, .prog-led { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; font-size: 14px; }
+.prog-uv { accent-color: #8a3cff; }
+.prog-leds summary { cursor: pointer; color: var(--tenue); font-size: 13px; }
+.prog-leds[open] { display: flex; flex-direction: column; gap: 6px; }
 .prog-picker { width: 64px; height: 40px; border: 0; background: transparent; cursor: pointer; padding: 0; }
 .prog-pad {
   position: relative; width: 100%; aspect-ratio: 1.6; border-radius: 10px; touch-action: none; cursor: crosshair;
