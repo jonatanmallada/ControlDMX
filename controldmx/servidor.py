@@ -29,6 +29,7 @@ from .motor import Motor
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
 from .protocolo import CANALES
 from . import puertos
+from .catalogo import buscar_catalogo, traer_del_catalogo
 from .grupos import guardar_grupo, ordenar, posiciones_x, validar_grupo
 from .salidas import Salida, normalizar_config
 
@@ -602,9 +603,27 @@ class Consola:
                 return
             await self.difundir({"tipo": "paletas", "paletas": self.show.get("paletas", [])})
             return
+        elif tipo == "catalogo_buscar":
+            # catálogo local (herramientas/importar_catalogo.py): buscar por marca, modelo o función
+            await origen.send_str(json.dumps(buscar_catalogo(str(mensaje.get("texto", "")),
+                                                             str(mensaje.get("tipo_luz", "")))))
+            return
+        elif tipo == "catalogo_traer":
+            try:
+                perfil = traer_del_catalogo(str(mensaje["id"]))
+            except (ValueError, OSError, KeyError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se pudo traer del catálogo: {exc}"}))
+                return
+            await origen.send_str(json.dumps({"tipo": "perfil_importado", "perfil": perfil}))
+            return
         elif tipo == "perfil_importar":
             try:
-                perfil = importar_perfil(str(mensaje.get("archivo", "")), str(mensaje["contenido"]))
+                if mensaje.get("base64"):                  # .pff / .fxt de Freestyler (binario)
+                    import base64
+                    contenido = base64.b64decode(str(mensaje["base64"]))
+                else:
+                    contenido = str(mensaje["contenido"])
+                perfil = importar_perfil(str(mensaje.get("archivo", "")), contenido)
             except (ValueError, KeyError, ET.ParseError, json.JSONDecodeError) as exc:
                 await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se pudo importar: {exc}"}))
                 return

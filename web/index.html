@@ -132,8 +132,17 @@
     <h3>Tipos de luz</h3>
     <div id="bib-tipos"></div>
     <button class="tecla" id="bib-nuevo">+ Nuevo tipo de luz</button>
-    <label class="tecla bib-importar">Importar QLC+ / OFL…<input type="file" id="bib-importar" accept=".qxf,.json" hidden></label>
-    <p class="ayuda">Acepta perfiles .qxf de QLC+ y .json de Open Fixture Library (open-fixture-library.org).</p>
+    <label class="tecla bib-importar">Importar archivo…<input type="file" id="bib-importar" accept=".qxf,.json,.fxt,.pff" hidden></label>
+    <p class="ayuda">Acepta .qxf de QLC+, .json de Open Fixture Library y .fxt / .pff de Freestyler.</p>
+    <div class="catalogo">
+      <h3>Catálogo <span class="rotulo" id="cat-total"></span></h3>
+      <input id="cat-buscar" type="search" placeholder="Marca, modelo o función (ej.: chauvet spot, par rgb, láser)" aria-label="Buscar en el catálogo">
+      <div class="segmentos chicos" id="cat-tipos">
+        <button data-tipo="" class="activo">Todas</button><button data-tipo="par">PAR</button>
+        <button data-tipo="cabeza_movil">Cabezas</button><button data-tipo="laser">Láser</button>
+      </div>
+      <div class="cat-resultados" id="cat-resultados"></div>
+    </div>
   </aside>
   <section class="bib-editor" id="bib-editor">
     <div class="bib-vacio">Elegí un tipo de luz para ver y cambiar sus canales, o creá uno nuevo.</div>

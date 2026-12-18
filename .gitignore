@@ -11,3 +11,6 @@ config.json
 registros/
 shows/versiones/
 shows/*.respaldo-*.json
+
+# catálogo local de luces traídas de otros programas (cada biblioteca tiene su licencia)
+catalogo/

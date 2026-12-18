@@ -233,12 +233,54 @@ if (C.ultimoEstado) pintarEditorEscena();
 $("bib-importar").addEventListener("change", async () => {
   const archivo = $("bib-importar").files[0];
   if (!archivo) return;
-  const contenido = await archivo.text();
-  C.enviar({ tipo: "perfil_importar", archivo: archivo.name, contenido });
+  if (/\.(pff|fxt)$/i.test(archivo.name)) {
+    // Freestyler: .pff es binario y .fxt viene en Windows-1252 → se manda en base64
+    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    let binario = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    C.enviar({ tipo: "perfil_importar", archivo: archivo.name, base64: btoa(binario) });
+  } else {
+    C.enviar({ tipo: "perfil_importar", archivo: archivo.name, contenido: await archivo.text() });
+  }
   $("bib-importar").value = "";
 });
 window.addEventListener("dmx-perfil_importado", (ev) => {
   // abrir el perfil importado en el editor de la Biblioteca para revisarlo y guardarlo
   window.dispatchEvent(new CustomEvent("dmx-bib-nuevo", { detail: ev.detail.perfil }));
 });
+
+// =========================================================== catálogo de luces
+// Miles de perfiles traídos de otras bibliotecas (herramientas/importar_catalogo.py):
+// se busca por marca, modelo o función y con un toque se abre en el editor para guardarlo.
+
+const NOMBRE_TIPO_CAT = { par: "PAR", cabeza_movil: "Cabeza", laser: "Láser", barra: "Barra", estrobo: "Estrobo", humo: "Humo", otro: "Otro" };
+let tipoCatalogo = "", esperaCatalogo = 0;
+function buscarCatalogo() {
+  clearTimeout(esperaCatalogo);
+  esperaCatalogo = setTimeout(() => C.enviar({ tipo: "catalogo_buscar", texto: $("cat-buscar").value, tipo_luz: tipoCatalogo }), 180);
+}
+$("cat-buscar").addEventListener("input", buscarCatalogo);
+document.querySelectorAll("#cat-tipos [data-tipo]").forEach((b) => b.onclick = () => {
+  tipoCatalogo = b.dataset.tipo;
+  document.querySelectorAll("#cat-tipos [data-tipo]").forEach((x) => x.classList.toggle("activo", x === b));
+  buscarCatalogo();
+});
+window.addEventListener("dmx-catalogo", (ev) => {
+  const r = ev.detail;
+  $("cat-total").textContent = r.en_catalogo ? `${r.en_catalogo} luces` : "";
+  if (!r.en_catalogo) {
+    $("cat-resultados").innerHTML = `<p class="ayuda">El catálogo está vacío. Se llena con
+      <code>herramientas\\importar_catalogo.py CARPETA</code> (bibliotecas de QLC+, Open Fixture Library o Freestyler).</p>`;
+    return;
+  }
+  $("cat-resultados").innerHTML = (r.resultados.length ? r.resultados.map((e) => `
+    <button class="cat-item" data-id="${esc(e.id)}" title="${esc(e.archivo)}">
+      <b>${esc(e.fabricante)} · ${esc(e.modelo)}</b>
+      <span>${NOMBRE_TIPO_CAT[e.tipo] || e.tipo} · ${e.canales} canales</span>
+    </button>`).join("") : `<p class="ayuda">No hay luces con «${esc(r.texto)}».</p>`)
+    + (r.total > r.resultados.length ? `<p class="ayuda">Mostrando ${r.resultados.length} de ${r.total}: escribí algo más.</p>` : "");
+  $("cat-resultados").querySelectorAll(".cat-item").forEach((b) => b.onclick = () => C.enviar({ tipo: "catalogo_traer", id: b.dataset.id }));
+});
+window.addEventListener("dmx-vista", (ev) => { if (ev.detail === "biblioteca" && !$("cat-resultados").children.length) buscarCatalogo(); });
+if (C.estado.vista === "biblioteca") buscarCatalogo();
 }
