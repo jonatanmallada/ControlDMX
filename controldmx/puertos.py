@@ -7,7 +7,8 @@ vinculó (BTHPORT\\Parameters\\Devices\\<dirección>\\Name). Los puertos con dir
 000000000000 son entrantes o están sin asignar: no sirven para hablarle a la interfaz.
 
 La interfaz USB-RDM-DMX se vincula con el nombre «RY-…» (p. ej. RY-A1096A-8D31).
-Las interfaces USB-DMX Pro usan chip FTDI (VID 0403).
+Las interfaces USB-DMX Pro y los cables Open DMX usan chip FTDI (VID 0403); por el USB
+no se distinguen. El uDMX no es un puerto COM (se busca con pyusb, ver salidas.py).
 """
 
 import re
@@ -64,7 +65,7 @@ def describir(device: str, descripcion: str, hwid: str, vid: Optional[int]) -> d
     ficha = {"puerto": device, "descripcion": descripcion, "tipo": "otro", "equipo": "",
              "direccion": "", "usable": True, "interfaz": False}
     if vid == VID_FTDI:
-        ficha.update(tipo="usb", equipo="Interfaz USB-DMX (chip FTDI)", interfaz=True)
+        ficha.update(tipo="usb", equipo="Interfaz USB-DMX (chip FTDI: Enttec Pro u Open DMX)", interfaz=True)
         return ficha
     if "BTHENUM" in (hwid or "").upper():
         ficha["tipo"] = "bluetooth"

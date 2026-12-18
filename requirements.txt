@@ -1,2 +1,9 @@
 aiohttp>=3.9
 pyserial>=3.5
+
+# Opcional, sólo para la interfaz uDMX (salida «udmx» en Conexión). Sin esto la consola
+# anda igual y la salida uDMX avisa qué falta. Para instalarlo:
+#   .venv\Scripts\pip install pyusb libusb-package
+# y en Windows poner el driver WinUSB (o libusb-win32) al uDMX con Zadig (zadig.akeo.ie).
+# pyusb>=1.2
+# libusb-package>=1.0

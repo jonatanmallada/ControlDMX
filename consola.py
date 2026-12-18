@@ -39,8 +39,9 @@ def main() -> None:
     p.add_argument("--puerto", help="puerto COM de la interfaz Bluetooth (si no, el de Conexión; "
                                     "«auto» busca el de la interfaz RY-…)")
     p.add_argument("--salida", choices=SALIDAS,
-                   help="auto: USB-DMX Pro si está enchufada, si no Bluetooth (si no, la elegida en Conexión)")
-    p.add_argument("--puerto-usb", help="puerto COM de la interfaz USB-DMX Pro (si no, se busca sola)")
+                   help="auto: USB-DMX Pro si está enchufada, si no Bluetooth; opendmx: cable Open DMX "
+                        "(FTDI sin microcontrolador); udmx: uDMX por USB (si no, la elegida en Conexión)")
+    p.add_argument("--puerto-usb", help="puerto COM de la interfaz USB-DMX Pro u Open DMX (si no, se busca sola)")
     p.add_argument("--artnet", metavar="IP",
                    help="además, mandar por Art-Net a esta IP (p. ej. 2.255.255.255 o la del nodo)")
     p.add_argument("--artnet-universo", type=int, default=0, help="universo Art-Net (por defecto 0)")

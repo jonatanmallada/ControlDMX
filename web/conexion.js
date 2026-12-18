@@ -11,8 +11,29 @@ const SALIDAS = [
   ["auto", "Automática", "USB-DMX si está enchufada; si no, Bluetooth"],
   ["bluetooth", "Bluetooth", "Interfaz RY por Bluetooth"],
   ["usb", "USB-DMX", "Interfaz por cable (Enttec Pro y compatibles)"],
+  ["opendmx", "Open DMX USB", "Cable FTDI sin microcontrolador (Enttec Open DMX y clones): la PC arma la señal"],
+  ["udmx", "uDMX", "Interfaz uDMX (Anyma y clones): necesita pyusb y el driver de Zadig"],
   ["ninguna", "Sin salida", "Sólo la pantalla y el 3D"],
 ];
+// las salidas que usan un puerto COM FTDI (la lista «Puerto USB-DMX»)
+const CON_PUERTO_USB = ["auto", "usb", "opendmx"];
+
+// nota corta de la salida elegida (sólo las que tienen algo que saber)
+function notaSalida(salida) {
+  if (salida === "opendmx") {
+    return `<div class="cx-aviso"><b>Open DMX USB:</b> la interfaz no tiene microcontrolador y la señal DMX la arma
+      la PC todo el tiempo. Si la PC se traba, las luces pueden parpadear: para eventos conviene una interfaz Pro.
+      Por el USB no se distingue de una Enttec Pro (las dos son chip FTDI), por eso hay que elegirla acá:
+      «Automática» la trataría como Pro.</div>`;
+  }
+  if (salida === "udmx") {
+    return `<div class="cx-aviso"><b>uDMX:</b> no usa puerto COM, se busca solo por USB. Hace falta, una sola vez:
+      <ol><li>En el .venv de la consola: <code>pip install pyusb libusb-package</code>.</li>
+      <li>En Windows, ponerle el driver <b>WinUSB</b> (o libusb-win32) con <b>Zadig</b> (zadig.akeo.ie).</li></ol>
+      Si falta algo, la consola sigue andando y arriba dice qué instalar.</div>`;
+  }
+  return "";
+}
 
 // Salidas de red por universo de la consola (Art-Net y/o sACN). La interfaz principal
 // (Bluetooth/USB) maneja un solo universo: siempre el 1.
@@ -95,13 +116,15 @@ function pintar() {
           ${bt.map((p) => opcion(p.puerto, `${p.puerto} · ${p.equipo}`, cfg.puerto_bt, !p.usable)).join("")}
           ${fijoBt.map((p) => opcion(p, `${p} · ya no existe`, cfg.puerto_bt)).join("")}
         </select></label>
-      <label class="campo ${["auto", "usb"].includes(cfg.salida) ? "" : "apagado"}">Puerto USB-DMX
+      <label class="campo ${CON_PUERTO_USB.includes(cfg.salida) ? "" : "apagado"}">Puerto USB-DMX
         <select id="cx-usb">
           ${opcion("auto", usb.length ? `Automático (ahora ${usb[0].puerto})` : "Automático (no hay ninguna enchufada)", cfg.puerto_usb)}
           ${usb.map((p) => opcion(p.puerto, `${p.puerto} · ${p.equipo}`, cfg.puerto_usb)).join("")}
         </select></label>
       <button class="tecla guardar" id="cx-aplicar" ${cambiado && !aplicando ? "" : "disabled"}>${aplicando ? "Conectando…" : "Conectar"}</button>
     </section>
+
+    ${notaSalida(cfg.salida)}
 
     ${pintarUniversosRed(i, cfg, cambiado)}
 
@@ -196,7 +219,7 @@ function pintarUniversosRed(i, cfg, cambiado) {
         <div class="cx-universo cabeza"><span>U</span><span>Interfaz</span><span>Art-Net · IP · universo</span><span>sACN · IP (vacío = multicast) · universo · prioridad</span><span>Envío</span></div>
         ${filas}
       </div>
-      <p class="ayuda">La interfaz Bluetooth/USB lleva sólo el universo 1. Art-Net y sACN pueden ir en cualquier universo (también junto con la interfaz en el 1).</p>
+      <p class="ayuda">La interfaz Bluetooth/USB (Pro, Open DMX o uDMX) lleva sólo el universo 1. Art-Net y sACN pueden ir en cualquier universo (también junto con la interfaz en el 1).</p>
     </section>`;
 }
 

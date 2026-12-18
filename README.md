@@ -58,7 +58,8 @@ la consola avisa cuánto).
 
 La consola manda **un universo DMX (512 canales)**. La salida y el puerto se eligen en la
 ventana **Conexión** (tocando el estado de la barra de arriba); en «Automática» usa una
-interfaz USB-DMX Pro si está enchufada y, si no, la Bluetooth.
+interfaz USB-DMX Pro si está enchufada y, si no, la Bluetooth. **Open DMX USB** y **uDMX** se
+eligen a mano (ver más abajo).
 
 ### Probada con luces reales
 
@@ -77,6 +78,16 @@ Interfaces USB con microcontrolador propio que hablan el protocolo **Enttec DMX 
 | **DMXking ultraDMX Micro**, **ultraDMX2 PRO** | Modo compatible Enttec Pro |
 | **Eurolite USB-DMX512 PRO** (interfaz y cable) | Versión **PRO** |
 | Otras «USB DMX Pro compatible Enttec» | Preguntar al vendedor si usa el protocolo Enttec Pro |
+
+### Interfaces USB baratas (sin probar con estos equipos)
+
+Se eligen a mano en **Conexión**: «Automática» no las usa. Si el aparato no está enchufado, la
+salida queda «buscando» y se conecta sola cuando aparece, como las otras.
+
+| Interfaz | Qué necesita | Limitaciones |
+|---|---|---|
+| **Open DMX USB**: Enttec Open DMX USB y cables «USB-DMX» baratos con chip **FTDI FT232R** sin microcontrolador | El driver FTDI de Windows (VCP, suele instalarse solo): aparece como puerto COM. Elegir **Open DMX USB** y el puerto (o «Automático» = el primer FTDI) | La señal DMX la arma la PC (BREAK + MAB + 513 bytes a 250000 baudios, unas 30 veces por segundo, máx. 40). **Depende de la PC**: si Windows o la consola se traban, la señal se corta o se demora y las luces pueden **parpadear**. Por el USB no se distingue de una Enttec Pro (las dos son FTDI 0403:6001): por eso no entra en «Automática», que la trataría como Pro. Para eventos conviene una Pro |
+| **uDMX** (Anyma, Lixada y clones; USB 16C0:05DC) | **pyusb** y **libusb** (opcionales): `.venv\Scripts\pip install pyusb libusb-package`. En Windows, poner una vez el driver **WinUSB** (o libusb-win32) al uDMX con **[Zadig](https://zadig.akeo.ie)** (Options › List All Devices › uDMX › WinUSB › Install Driver) | No es un puerto COM: no aparece en la lista de puertos. Tiene microcontrolador (repite solo el universo), así que no depende tanto de la PC. Si falta pyusb, libusb o el driver, la consola sigue andando y la barra dice qué instalar. Otros aparatos con la misma identificación USB (p. ej. el programador USBasp) se saltean si se puede leer su nombre |
 
 ### Por red: Art-Net y sACN (sin probar con un nodo real)
 
@@ -101,11 +112,10 @@ andando `consola.py --artnet IP_DEL_NODO --artnet-universo N` (sólo esa vez, un
 
 | Interfaz | Por qué |
 |---|---|
-| **Enttec Open DMX USB** y cables USB-DMX «baratos» sin microcontrolador (FTDI directo) | Necesitan que la PC genere la señal DMX con tiempos exactos; no están soportadas |
-| **Eurolite USB-DMX512** sin «PRO», **uDMX**, **DMX4ALL** | Otros protocolos, no soportados |
+| **Eurolite USB-DMX512** sin «PRO», **DMX4ALL** | Otros protocolos, no soportados |
 | Interfaces que sólo funcionan con su propia app o software | Protocolo cerrado |
 
-¿Tenés otra interfaz? Si usa el protocolo Enttec Pro, Art-Net o sACN debería andar; si no, se puede
+¿Tenés otra interfaz? Si usa el protocolo Enttec Pro, Open DMX, uDMX, Art-Net o sACN debería andar; si no, se puede
 sumar una salida nueva en `controldmx/salidas.py`.
 
 ### Controladores MIDI (para manejar la consola, no son salida DMX)
