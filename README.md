@@ -81,6 +81,43 @@ Para probar sin luces: `consola.py --sin-salida`.
 3. **Escenario 3D → Armar el lugar**: ubicá estructuras y luces.
 4. **Escenas**: elegí una o armá la cola. Tecla `?`: atajos de teclado.
 
+## Al ritmo (piloto automático para DJ)
+
+En **Escenas**, arriba de la cola. Con **Prender**, la consola cambia de escena sola cada
+**8, 16 o 32 golpes** (en el borde de la frase), sin repetir la misma seguido. **Elige de**:
+la cola, una energía fija (Tranqui / Rápida / Bailable) o **según la música**.
+
+Con **BPM automático** prendido, la pantalla le manda al servidor la energía de la música:
+- temas suaves → escenas Tranqui, fuertes → Bailable; lo que va por tiempo (colores,
+  respiración, movimientos lentos) va un poco más lento o más rápido según el tema;
+- **reposo en silencio**: sin música por X segundos pasa a un blanco cálido tenue, y vuelve
+  a una escena cuando vuelve la música (sin micrófono no entra nunca en reposo);
+- **latigazo**: en una subida fuerte (drop), 0,4 s de blanco a fondo con estrobo.
+
+**Género de la noche** (cumbia, cuarteto, reggaetón, electrónica, rock, pop, lento): lleva el
+BPM detectado a su rango (corrige el doble / la mitad: reggaetón 85–105, electrónica
+118–135…) y sugiere una energía. Los ajustes se guardan en el show; al abrir la consola
+arranca apagado. Tocar «Reproducir» en la cola o «Quitar escena» lo apaga.
+
+## Humo
+
+Con una máquina de humo en el patch (perfiles **Máquina de humo DMX** de 1 canal o de
+2 canales, humo + ventilador), el botón **💨 Humo** larga humo mientras se mantiene
+apretado: está en Escenas y en la pestaña de arriba de los ejecutores (se ve en todas las
+pantallas). El **temporizador ⏱** larga X segundos cada Y minutos. Todo corre en el
+servidor: si la pantalla se cierra o se corta, el botón se suelta solo; apretado nunca dura
+más de 30 s; el temporizador arranca apagado al abrir la consola, y al cerrarla el humo se
+apaga. Sin máquina en el patch, el botón aparece deshabilitado con la ayuda.
+
+## Move in Black
+
+En Escenas, abajo de la cola: **Apagar la luz mientras cambia color / gobo**. Cuando a una
+luz le cambia la rueda de color o el gobo (o, si está tildado, la posición pega un salto
+grande), esa luz va a 0 entre 0,3 y 0,5 s y vuelve, así no se ve girar la rueda. Vale venga
+de donde venga el cambio (escena, programador, faders, ejecutores). Con una escena propia,
+la luz que está apagada en un paso deja ya puesta la rueda, el gobo y la posición del
+próximo paso en que se prende. Se puede sacar luz por luz; los láseres no se tocan.
+
 ## ⚠ Láseres
 
 Nunca apuntes un láser a la altura de los ojos del público. Algunos láseres **no se apagan por

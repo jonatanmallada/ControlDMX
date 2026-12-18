@@ -637,6 +637,18 @@ class EscenaPropia:
     paleta: str = ""
     descripcion: str = ""
 
+    def paso_en(self, t: float) -> tuple:
+        """(índice del paso, segundos dentro del paso) en el instante t; (0, 0) sin pasos."""
+        if not self.pasos:
+            return 0, 0.0
+        x = t % sum(max(0.1, p["duracion"]) for p in self.pasos)
+        for i, p in enumerate(self.pasos):
+            d = max(0.1, p["duracion"])
+            if x < d:
+                return i, x
+            x -= d
+        return len(self.pasos) - 1, 0.0
+
     def universo(self, t: float) -> Optional[bytes]:
         """Valores en el instante t (segundos desde que se activó); vuelve a empezar al final."""
         if not self.pasos:
@@ -689,6 +701,9 @@ class Reproductor:
         self._inicio = reloj()
         self._bpm = 120.0
         self._velocidad = 1.0
+        # «Al ritmo» acompaña la energía de la música: sólo cambia lo que va por tiempo
+        # (colores, respiración, movimientos lentos), nunca el reloj de golpes
+        self.ajuste_velocidad = 1.0
         self._golpe_base = 0.0
         self._t_base = self._inicio
         self.bpm_auto = False
@@ -834,6 +849,11 @@ class Reproductor:
         escena = self._buscar(nombre)
         if escena is None:
             raise ValueError(f"no existe la escena «{nombre}»")
+        self.activar_escena(escena)
+
+    def activar_escena(self, escena) -> None:
+        """Pone una escena (automática o propia, aunque no esté guardada, p. ej. el
+        reposo de «Al ritmo») con fundido desde la actual."""
         with self._candado:
             self._anterior = self.activa
             self.activa = escena
@@ -845,6 +865,15 @@ class Reproductor:
             self._anterior = self.activa
             self.activa = None
             self._fundido_inicio = self._reloj()
+
+    def propia_en_curso(self) -> Optional[tuple]:
+        """(escena propia, segundos desde que se activó) si hay una andando sin fundido
+        entre escenas en curso (lo usa Move in Black para pre-posicionar)."""
+        with self._candado:
+            activa, anterior, desde = self.activa, self._anterior, self._activada_en
+        if isinstance(activa, EscenaPropia) and anterior is None:
+            return activa, self._reloj() - desde
+        return None
 
     def tocar_tempo(self) -> float:
         """Tap tempo: el promedio de los últimos toques fija el BPM."""
@@ -863,13 +892,14 @@ class Reproductor:
             return bytearray(valores) if valores is not None else bytearray(CANALES)
         u = bytearray(CANALES)
         montajes = self._montajes() or {}
-        con_perfil = [e for e in equipos if e["perfil"]]
+        # las máquinas de humo no son luces: las maneja el botón de humo
+        con_perfil = [e for e in equipos if e["perfil"] and e.get("tipo") != "humo"]
         # orden izquierda → derecha según la posición en la barra (escenario)
         con_perfil.sort(key=lambda e: (montajes.get(str(e["numero"]), {}).get("desplazamiento", 0), e["numero"]))
         total = len(con_perfil)
         golpe = self.golpe_en(self._reloj())
         for k, e in enumerate(con_perfil):
-            a = aspecto(escena, t, k, total, self.bpm, self.velocidad, golpe=golpe)
+            a = aspecto(escena, t, k, total, self.bpm, self.velocidad * self.ajuste_velocidad, golpe=golpe)
             invertir = e["perfil"].endswith("doble-cabeza-laser")       # su canal 4: 0 = rápido
             escribir_equipo(u, e, a, invertir, montajes.get(str(e["numero"])))
         return u

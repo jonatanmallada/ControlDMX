@@ -2,8 +2,9 @@
 Motor de la consola: calcula el universo DMX que sale a las luces.
 
 Capas, de abajo hacia arriba: escena activa → faders (los que estén arriba de 0)
-→ programador (lo que tocás por luz) → ejecutores activos → flash → prueba de fundido → gran master (sólo intensidad y colores, según el
-patch) → blackout (todo a 0).
+→ programador (lo que tocás por luz) → ejecutores activos → flash → prueba de fundido
+→ post-procesos (latigazos de «Al ritmo», Move in Black, humo) → gran master (sólo
+intensidad y colores, según el patch) → blackout (todo a 0).
 """
 
 import math
@@ -42,6 +43,9 @@ class Motor:
         # Canales (índice 0..511) que baja el gran master: intensidad y colores.
         # None = todos (sin patch).
         self.mascara_master: Optional[frozenset] = None
+        # Post-procesos sobre la mezcla, antes del gran master (en orden): latigazos de
+        # «Al ritmo», Move in Black, humo. Cada uno recibe el universo y lo cambia en el lugar.
+        self.posprocesos: list[Callable[[bytearray], None]] = []
         # Prueba de velocidad: fundido continuo 0 → 255 → 0 en los canales indicados.
         self._prueba_canales: Optional[range] = None
         self._prueba_periodo = 2.0
@@ -134,6 +138,8 @@ class Motor:
             valor = self._valor_prueba()
             for c in canales:
                 universo[c - 1] = valor
+        for proceso in list(self.posprocesos):
+            proceso(universo)
         gm = self.gran_master
         if gm < 255:
             if self.mascara_master is None:

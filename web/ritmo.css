@@ -1,0 +1,52 @@
+/* «Al ritmo», humo y Move in Black (ritmo.js) */
+
+.cola { overflow: auto; }
+.rt-bloque {
+  display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(0,0,0,.22); border: 1px solid var(--linea);
+}
+.rt-bloque.prendido { border-color: var(--gel); box-shadow: 0 0 14px rgba(255,61,127,.15); }
+.rt-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rt-cabecera h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.rt-cabecera .tecla { min-height: 34px; padding: 0 12px; font-size: 13px; }
+.rt-estado { font-size: 13px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.rt-medidor { height: 5px; border-radius: 3px; background: var(--hundido); overflow: hidden; }
+.rt-medidor div { height: 100%; width: 0; background: linear-gradient(90deg, #4cc3ff, var(--luz-2), var(--gel)); transition: width .4s; }
+.rt-medidor div.latigazo { background: #fff; box-shadow: 0 0 10px #fff; }
+.rt-fila { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; font-size: 13px; color: var(--tenue); }
+.rt-fila input[type=number] {
+  width: 54px; height: 30px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--tinta);
+  background: var(--hundido); border: 1px solid var(--linea-2); border-radius: 6px;
+}
+.rt-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rt-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tinta); white-space: nowrap; }
+.rt-fila .segmentos button { min-width: 38px; }
+.rt-check input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gel); }
+.rt-check input[type=number] {
+  width: 58px; height: 28px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--tinta);
+  background: var(--hundido); border: 1px solid var(--linea-2); border-radius: 6px;
+}
+.rt-bloque .ayuda { margin: 0; font-size: 12px; line-height: 1.4; }
+.rt-bloque .control-esc { font-size: 13px; }
+
+.hm-boton { min-height: 52px; font-size: 16px; width: 100%; touch-action: none; user-select: none; }
+.hm-boton.apretado, .hm-boton.saliendo, .humo-tab.apretado, .humo-tab.saliendo {
+  background: linear-gradient(#cfd6e0, #9aa3b0); color: #111; border-color: #fff;
+  box-shadow: 0 0 14px rgba(220,230,255,.45);
+}
+.hm-boton:disabled, .humo-tab:disabled { opacity: .45; cursor: not-allowed; }
+
+/* pestaña del humo arriba de los ejecutores: se ve en todas las pantallas, aunque estén plegados */
+.humo-tab {
+  position: absolute; top: -26px; right: 140px; height: 26px; padding: 0 12px; border-radius: 8px 8px 0 0; cursor: pointer;
+  border: 1px solid #000; border-bottom: 0; background: #17191e; color: var(--tinta); font: inherit; font-size: 12px; font-weight: 600;
+  touch-action: none; user-select: none;
+}
+
+.mib-luces { display: flex; flex-wrap: wrap; gap: 6px; }
+.rt-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 14px; font-size: 12px;
+  background: var(--chasis-2); border: 1px solid var(--linea); color: var(--tinta);
+}
+.rt-chip input { accent-color: var(--gel); }
+.rt-chip.a-oscuras { border-color: var(--luz-2); box-shadow: 0 0 8px rgba(255,195,122,.4); }
