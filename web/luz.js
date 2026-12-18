@@ -77,5 +77,39 @@ function aHsv([r, g, b]) {
 
 const aHex = (rgb) => "#" + rgb.map((x) => Math.round(recortar(x) * 255).toString(16).padStart(2, "0")).join("");
 
-C.luz = { ATRIBUTOS, EMISOR, kelvin, visible, hsv, aHsv, aHex };
+/** Curva del dimmer del perfil (como luz.curva): nivel pedido 0..1 → nivel a mandar. */
+const suave = (fisico) => ["cuadratica", "suave"].includes((fisico || {}).curva_dimmer);
+const curva = (nivel, fisico) => { const n = recortar(Number(nivel) || 0); return suave(fisico) ? n * n : n; };
+/** Lo contrario: valor DMX de un dimmer real → nivel pedido 0..1 (luz.nivel_de_dmx). */
+const nivelDeDmx = (v, fisico) => { const x = recortar((Number(v) || 0) / 255); return suave(fisico) ? Math.sqrt(x) : x; };
+
+/**
+ * Reparte un color [r, g, b] 0..1 entre los LED que tenga la luz, con la ganancia del
+ * perfil (misma cuenta que luz.mezclar, sin el UV). Lo usa el asistente de balance de
+ * blanco para mostrar en la luz real una ganancia que todavía no se guardó.
+ */
+function mezclar(rgb, atributos, fisico = {}) {
+  const tiene = new Set(atributos);
+  let resto = rgb.map((x) => recortar(x));
+  const salida = {};
+  const hayRgb = ["color.rojo", "color.verde", "color.azul"].some((a) => tiene.has(a));
+  if (!hayRgb) {
+    for (const a of ["color.blanco", "color.ambar", "color.lima"]) if (tiene.has(a)) salida[a] = Math.max(...resto);
+  } else {
+    for (const a of ["color.blanco", "color.ambar", "color.lima"]) {
+      if (!tiene.has(a)) continue;
+      const e = emisor(a, fisico);
+      const k = recortar(Math.min(...[0, 1, 2].filter((i) => e[i] > 0.05).map((i) => resto[i] / e[i])));
+      salida[a] = k;
+      resto = resto.map((x, i) => Math.max(0, x - k * e[i]));
+    }
+  }
+  if (tiene.has("color.uv")) salida["color.uv"] = 0;
+  ["color.rojo", "color.verde", "color.azul"].forEach((a, i) => { if (tiene.has(a)) salida[a] = resto[i]; });
+  const g = (fisico && fisico.ganancia) || {};
+  for (const a of Object.keys(salida)) salida[a] = recortar(salida[a] * (Number(g[CORTO[a]] ?? 1)));
+  return salida;
+}
+
+C.luz = { ATRIBUTOS, EMISOR, kelvin, visible, hsv, aHsv, aHex, curva, nivelDeDmx, mezclar };
 }

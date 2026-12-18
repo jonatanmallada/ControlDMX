@@ -101,6 +101,20 @@ function espejadas(sel) {
   return grupos.partir(movibles(sel), espejo === "derecha" ? "derecha" : "pares");
 }
 
+/** Intensidad (pedido del 2026-12-18): la barra va en % de brillo. En un dimmer real el
+ * canal recibe el valor con la curva del perfil (prog_nivel en el servidor); el valor DMX
+ * guardado no cambia, así que escenas y paletas grabadas antes siguen iguales. */
+const conDimmer = (e) => e.canales.some((c) => c.atributo === "intensidad");
+function nivelActual(e) {
+  const v = valorActual(e, "intensidad");
+  return conDimmer(e) ? C.luz.nivelDeDmx(v, e.fisico) : v / 255;
+}
+function textoNivel(e, nivel) {
+  const pct = `${Math.round(nivel * 100)} %`;
+  if (!e || !conDimmer(e)) return pct;
+  return `${pct} · DMX ${Math.round(C.luz.curva(nivel, e.fisico) * 255)}`;
+}
+
 function tieneAtributo(atributo) { return elegidas().some((e) => e.canales.some((c) => c.atributo === atributo)); }
 
 function plantilla() {
@@ -150,10 +164,15 @@ function plantilla() {
   html += `<div class="prog-controles">`;
   if (tieneAtributo("intensidad") || conColor) {
     const virtual = !tieneAtributo("intensidad");
+    const ref = sel.find((e) => conDimmer(e)) || primera;
+    const nivel = ref ? nivelActual(ref) : 0;
+    const curvas = [...new Set(sel.filter(conDimmer).map((e) => (C.luz.curva(0.5, e.fisico) < 0.5 ? "suave" : "lineal")))];
     html += `
       <section class="prog-bloque">
-        <h4>Intensidad ${virtual ? `<span class="rotulo" title="La luz no tiene canal de intensidad: la consola escala los colores">dimmer virtual</span>` : ""}</h4>
-        <input type="range" class="prog-int" min="0" max="255" value="${primera ? valorActual(primera, "intensidad") : 0}" data-atr="intensidad" aria-label="Intensidad">
+        <h4>Intensidad ${virtual ? `<span class="rotulo" title="La luz no tiene canal de intensidad: la consola escala los colores">dimmer virtual</span>`
+          : curvas.includes("suave") ? `<span class="rotulo" title="El tipo de luz tiene curva de dimmer suave (Biblioteca › Color y dimmer): la barra va en % de brillo y el canal recibe el valor con la curva">curva suave</span>` : ""}</h4>
+        <input type="range" class="prog-int" min="0" max="1000" value="${Math.round(nivel * 1000)}" data-nivel aria-label="Intensidad">
+        <div class="prog-int-valor rotulo">${textoNivel(ref, nivel)}</div>
       </section>`;
   }
   if (conColor) {
@@ -310,6 +329,21 @@ function conectar(caja) {
   caja.querySelectorAll("[data-espejo]").forEach((b) => b.onclick = () => { espejo = b.dataset.espejo; pintar(); });
   caja.querySelectorAll("input[data-atr]").forEach((inp) => inp.addEventListener("input", () =>
     enviarPronto(`p-${inp.dataset.atr}`, { tipo: "prog_poner", numeros: numeros(), atributo: inp.dataset.atr, valor: Number(inp.value) })));
+  const barraNivel = caja.querySelector("input[data-nivel]");
+  if (barraNivel) {
+    const ponerNivel = (nivel) => {
+      nivel = Math.min(1, Math.max(0, nivel));
+      barraNivel.value = Math.round(nivel * 1000);
+      const sel = elegidas();
+      caja.querySelector(".prog-int-valor").textContent = textoNivel(sel.find(conDimmer) || sel[0], nivel);
+      enviarPronto("p-nivel", { tipo: "prog_nivel", numeros: numeros(), nivel });
+    };
+    barraNivel.addEventListener("input", () => ponerNivel(Number(barraNivel.value) / 1000));
+    barraNivel.addEventListener("wheel", (ev) => {
+      ev.preventDefault();
+      ponerNivel(Number(barraNivel.value) / 1000 + (ev.deltaY < 0 ? 0.01 : -0.01));
+    }, { passive: false });
+  }
   // color: muestras, rueda, selector exacto, temperatura y UV (todo pasa por prog_color)
   const verColor = (rgb) => {
     const hexa = C.luz.aHex(rgb);
@@ -431,7 +465,7 @@ window.ControlDMX.programador = {
 
 let firma = "";
 window.addEventListener("dmx-estado", (ev) => {
-  const f = JSON.stringify([ev.detail.patch.map((e) => [e.numero, e.nombre, e.perfil, e.modo]),
+  const f = JSON.stringify([ev.detail.patch.map((e) => [e.numero, e.nombre, e.perfil, e.modo, (e.fisico || {}).curva_dimmer]),
                             ev.detail.grupos, ev.detail.orden_escenario]);
   if (f !== firma) { firma = f; pintar(); }
 });
