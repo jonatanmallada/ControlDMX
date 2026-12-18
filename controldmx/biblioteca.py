@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from .formas import FORMAS
+
 RUTA_BIBLIOTECA = Path(__file__).resolve().parent.parent / "biblioteca"
 
 ATRIBUTOS = {
@@ -16,7 +18,7 @@ ATRIBUTOS = {
     "color.rueda", "color.macro",
     "posicion.pan", "posicion.pan_fino", "posicion.tilt", "posicion.tilt_fino", "posicion.velocidad",
     "obturador",
-    "haz.gobo", "haz.gobo_giro", "haz.prisma", "haz.foco", "haz.zoom",
+    "haz.gobo", "haz.gobo_giro", "haz.prisma", "haz.prisma_giro", "haz.foco", "haz.zoom",
     "efecto.programa", "efecto.velocidad",
     "laser.modo", "laser.patron", "laser.punto", "laser.dibujo",
     "humo.salida", "humo.ventilador",
@@ -140,6 +142,10 @@ def _validar_fisico(fisico: dict, donde: str) -> None:
     k = fisico.get("blanco_k")
     _exigir(k is None or (isinstance(k, (int, float)) and 1500 <= k <= 12000), donde,
             "«blanco_k» (temperatura del LED blanco) va de 1500 a 12000 K")
+    # forma en el escenario 3D (controldmx/formas.py); vacío = la deduce el programa
+    forma = fisico.get("forma")
+    _exigir(forma in (None, "") or forma in FORMAS, donde,
+            f"«fisico.forma» desconocida «{forma}» (van {', '.join(FORMAS)})")
 
 
 def leer_perfil(ruta: Path, clave: str = "") -> Perfil:

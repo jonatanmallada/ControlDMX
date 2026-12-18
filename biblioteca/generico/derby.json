@@ -1,0 +1,80 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Derby LED (haces de colores que barren)",
+  "codigo": "",
+  "tipo": "otro",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "derby"
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo)."
+  ],
+  "modos": [
+    {
+      "nombre": "4 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "efecto.programa",
+          "nombre": "Programa",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Manual",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 10,
+              "hasta": 255,
+              "nombre": "Automático / por sonido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "atributo": "efecto.velocidad",
+          "nombre": "Giro (quieto → rápido)"
+        },
+        {
+          "n": 3,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Cerrado",
+              "tipo": "cerrado"
+            },
+            {
+              "desde": 8,
+              "hasta": 15,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 16,
+              "hasta": 131,
+              "nombre": "Estrobo lento → rápido",
+              "tipo": "estrobo"
+            },
+            {
+              "desde": 132,
+              "hasta": 255,
+              "nombre": "Abierto",
+              "tipo": "abierto"
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "atributo": "intensidad",
+          "nombre": "Dimmer"
+        }
+      ]
+    }
+  ]
+}

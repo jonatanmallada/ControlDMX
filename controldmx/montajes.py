@@ -51,7 +51,7 @@ PREFIJO_RESPALDO = "Respaldo"
 
 # Funciones cuyo valor es una opción de una lista (no una cantidad): entre modelos distintos
 # sólo se traducen por el tipo de tramo; sin tramo equivalente se omiten.
-CATEGORICOS = {"color.macro", "color.rueda", "efecto.programa", "haz.gobo", "haz.gobo_giro", "haz.prisma",
+CATEGORICOS = {"color.macro", "color.rueda", "efecto.programa", "haz.gobo", "haz.gobo_giro", "haz.prisma", "haz.prisma_giro",
                "laser.modo", "laser.patron", "laser.punto", "laser.dibujo", "control", "otro", "obturador"}
 COLORES = ("color.rojo", "color.verde", "color.azul")
 MOVIMIENTO = {"posicion.pan": ("posicion.pan_fino", "pan_grados"),

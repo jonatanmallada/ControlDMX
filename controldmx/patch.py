@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from .biblioteca import Modo, Perfil
+from .formas import deducir_forma
 from .protocolo import CANALES, UNIVERSOS, canal_global
 
 RUTA_SHOWS = Path(__file__).resolve().parent.parent / "shows"
@@ -176,6 +177,11 @@ class Patch:
                             for c in (m.canales if m else ())],
                 "notas": list(p.notas) if p else [],
                 "fisico": dict(p.fisico) if p else {},
+                # forma en el 3D: la del perfil o la deducida (controldmx/formas.py)
+                "forma": deducir_forma({"tipo": p.tipo, "fabricante": p.fabricante, "modelo": p.modelo,
+                                        "fisico": p.fisico,
+                                        "canales": [{"atributo": c.atributo, "celda": c.celda}
+                                                    for c in (m.canales if m else ())]}, e.perfil) if p else "",
                 "rangos": [[{"desde": r.desde, "hasta": r.hasta, "tipo": r.tipo, "nombre": r.nombre,  # el 3D usa el nombre
                              **({"hz": [list(p) for p in r.hz]} if r.hz else {}),
                              **({"color": r.color} if r.color else {})}

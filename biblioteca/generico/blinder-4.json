@@ -1,0 +1,45 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Blinder 4 × COB cálido",
+  "codigo": "",
+  "tipo": "estrobo",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica, 2026-12-18): compará con el manual de tu luz",
+  "fisico": {
+    "forma": "blinder",
+    "lamparas": 4
+  },
+  "notas": [
+    "Perfil genérico: el orden de los canales cambia de un modelo a otro. Compará con la tabla del manual y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo)."
+  ],
+  "modos": [
+    {
+      "nombre": "4 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Lámpara 1",
+          "celda": "Lámpara 1"
+        },
+        {
+          "n": 2,
+          "atributo": "intensidad",
+          "nombre": "Lámpara 2",
+          "celda": "Lámpara 2"
+        },
+        {
+          "n": 3,
+          "atributo": "intensidad",
+          "nombre": "Lámpara 3",
+          "celda": "Lámpara 3"
+        },
+        {
+          "n": 4,
+          "atributo": "intensidad",
+          "nombre": "Lámpara 4",
+          "celda": "Lámpara 4"
+        }
+      ]
+    }
+  ]
+}
