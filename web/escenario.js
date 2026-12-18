@@ -940,7 +940,8 @@ function armarEquipo(e, k, soportes) {
     g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro) + (inferior ? Math.PI : 0);
   } else {
     // trípode / pórtico / truss: arriba de la barra o colgada abajo; en L, aros y techo la
-    // posición también se corre hacia el público y la luz mira según el tramo (giro_posicion)
+    // posición también se corre hacia el público y la luz mira según el tramo (giro_posicion).
+    // controldmx\apuntar.py (colocacion) repite esta misma cuenta: si cambia acá, cambiar allá.
     const extra = s.tipo && s.tipo !== "tripode" ? (inferior ? -0.02 : LADO_TRUSS + 0.02) : (inferior ? -0.03 : 0.02);
     local = new THREE.Vector3(m.desplazamiento, s.altura + extra, m.desplazamiento_z || 0);
     g.rotation.y = giroSoporte + THREE.MathUtils.degToRad(m.giro + (m.giro_posicion || 0));
@@ -952,8 +953,10 @@ function armarEquipo(e, k, soportes) {
   let actualizar;
   if (e.tipo === "par") { cuerpo.position.y = 0.16; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarPar(cuerpo, e); }
   else if (e.tipo === "laser") { cuerpo.position.y = 0.06; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarLaserFijo(cuerpo, e); }
-  else if (e.tipo === "cabeza_movil" && e.fisico.forma === "doble_cara") actualizar = armarDobleCara(cuerpo, e, m);
-  else if (e.tipo === "cabeza_movil") actualizar = armarDobleCabeza(cuerpo, e, m);
+  // cabezas móviles: la «inclinación» del montaje inclina todo el cuerpo (soporte en ángulo);
+  // «Un solo punto» (controldmx\apuntar.py, pose_cabeza) cuenta con lo mismo
+  else if (e.tipo === "cabeza_movil" && e.fisico.forma === "doble_cara") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCara(cuerpo, e, m); }
+  else if (e.tipo === "cabeza_movil") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion || 0); actualizar = armarDobleCabeza(cuerpo, e, m); }
   else if (e.tipo === "barra") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarBarra(cuerpo, e); }
   else actualizar = armarSinPerfil(cuerpo);
   mundo.add(g);
@@ -1355,7 +1358,7 @@ function punteroA(ev) {
 
 // «Un solo punto»: tocar el piso o la tarima apunta ahí todas las cabezas elegidas (la cuenta
 // la hace el servidor con la posición real de cada luz: controldmx\apuntar.py).
-let apuntando = false, tocadoEn = null, marcaPunto = null;
+let apuntando = false, tocadoEn = null, marcaPunto = null, textoPunto = "";
 
 function modoPunto(si) {
   apuntando = si;
@@ -1390,8 +1393,21 @@ function apuntarA(ev) {
   }
   marcaPunto.position.set(p.x, p.y + 0.01, p.z);
   marcaPunto.visible = true;
-  C.avisar(`${todas ? "Todas las cabezas" : `${numeros.length === 1 ? "La cabeza elegida" : `Las ${numeros.length} cabezas elegidas`}`} al punto x ${p.x.toFixed(2)} · z ${p.z.toFixed(2)} m (altura ${p.y.toFixed(2)} m)`);
+  textoPunto = `${todas ? "Todas las cabezas" : `${numeros.length === 1 ? "La cabeza elegida" : `Las ${numeros.length} cabezas elegidas`}`} al punto x ${p.x.toFixed(2)} · z ${p.z.toFixed(2)} m (altura ${p.y.toFixed(2)} m)`;
+  C.avisar(textoPunto);
 }
+
+// Respuesta del servidor: a cuántos metros del punto pasa cada haz (redondeo DMX y, en la
+// doble cabeza con ejes inclinados, lo que la geometría no deja). Se suma al aviso.
+window.addEventListener("dmx-apuntado", (ev) => {
+  const m = ev.detail;
+  const errores = Object.values(m.errores || {}).flatMap((e) => Object.values(e));
+  const peor = errores.length ? Math.max(...errores) : 0;
+  const cm = (x) => `${Math.max(1, Math.round(x * 100))} cm`;
+  const resto = m.avisos && m.avisos.length ? m.avisos.join(" · ")
+    : errores.length ? `todos los haces pasan a menos de ${cm(peor)} del punto` : "";
+  C.avisar([textoPunto, resto].filter(Boolean).join(" · "));
+});
 
 $("un-punto").onclick = () => modoPunto(!apuntando);
 document.addEventListener("keydown", (ev) => { if (apuntando && ev.key === "Escape") modoPunto(false); });
