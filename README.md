@@ -47,12 +47,26 @@ En el **Escenario 3D**, el botón **Un solo punto**: tocá el piso o la tarima (
 cámara, también **Planta**) y todas las cabezas elegidas en el programador apuntan ahí (sin
 ninguna elegida, todas). Arrastrar sigue moviendo la cámara; **Esc** sale. La cuenta
 (`controldmx/apuntar.py`, mensaje `prog_apuntar {numeros, x, y, z}`) usa dónde está cada luz
-en el 3D: estructura, lugar en la barra, altura (también si el trípode está sobre la tarima),
-apoyada o colgada, giro del montaje, `invertir_pan/tilt` y los recorridos `pan_grados` /
-`tilt_grados` del perfil. Límites: la «inclinación» del montaje no se usa en cabezas (el 3D
-tampoco la aplica); la Double-Face parada usa la cara wash para llegar al piso; en la doble
-cabeza con ejes inclinados sólo un cubo puede pegar exacto en el punto (el otro queda cerca y
-la consola avisa cuánto).
+en el 3D con una sola función de colocación (`colocacion`, copia de `armarEquipo()` de
+`web/escenario.js`) para todas las estructuras: trípode, torre, pórtico, **truss recto, truss
+en L** (en el brazo la luz mira hacia adentro), **aro y semiaro** (girada según el ángulo del
+aro, afuera o adentro) y **escenario de truss con techo** (costados y frente); altura
+(también si la estructura está sobre la tarima), apoyada o colgada, giro e **inclinación** del
+montaje, `invertir_pan/tilt` y los recorridos `pan_grados` / `tilt_grados` del perfil.
+
+- **Inclinación en cabezas**: desde ahora el 3D también inclina el cuerpo de las cabezas
+  móviles (antes la ignoraba) y la cuenta la usa; los dos quedan iguales.
+- **Cuánto erró**: después de tocar, el aviso de arriba dice a cuántos metros del punto pasa
+  cada haz con los valores DMX que salieron (el redondeo de 8 bits deja unos cm).
+- **Double-Face**: pega exacto; parada usa la cara wash para llegar al piso.
+- **Doble cabeza con ejes inclinados** (`angulo_ejes_grados` = 30): cada cubo sólo tira haces
+  en el plano perpendicular a su eje, y con los ejes a 30° los planos de los dos cubos se abren
+  en X. Con un solo pan para los dos casi nunca pueden pegar juntos (sólo a la altura donde se
+  cruzan los planos, ~16 cm sobre los cubos) y ninguno apunta a más de 60° de la horizontal
+  (un punto casi debajo de la luz no se alcanza). La consola elige: si los dos pueden quedar a
+  menos de 15 cm (ejes derechos), reparte; si no, **un cubo pega justo y el otro cruza lo más
+  cerca posible** con su propio tilt (repartir dejaría a los dos a metros, sin iluminar el
+  punto). El aviso dice, en metros, dónde quedó cada uno y por qué.
 
 ## ¿Con qué interfaces DMX funciona?
 

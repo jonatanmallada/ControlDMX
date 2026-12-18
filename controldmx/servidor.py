@@ -147,8 +147,9 @@ class Consola:
                 valores[f"{atributo}|{celda}"] = int(round(valor))
         self._calcular_programador()
 
-    def prog_apuntar(self, numeros, x: float, y: float, z: float) -> list:
-        """«Un solo punto»: pan/tilt de las cabezas elegidas hacia (x, y, z). Devuelve avisos."""
+    def prog_apuntar(self, numeros, x: float, y: float, z: float) -> dict:
+        """«Un solo punto»: pan/tilt de las cabezas elegidas hacia (x, y, z).
+        Devuelve {"avisos": [...], "errores": {numero: {celda: metros}}}."""
         r = apuntar(self._resumen, self.show.get("escenario") or {}, numeros, (float(x), float(y), float(z)))
         for n, v in r["valores"].items():
             valores = self.programador.setdefault(n, {})
@@ -157,7 +158,7 @@ class Consola:
                     del valores[clave]
             valores.update(v)
         self._calcular_programador()
-        return r["avisos"]
+        return {"avisos": r["avisos"], "errores": r["errores"]}
 
     def prog_color(self, numeros, r: int, g: int, b: int) -> None:
         """Color para las luces elegidas. Con canal blanco, la parte blanca va al LED blanco.
@@ -751,9 +752,11 @@ class Consola:
         elif tipo in ("prog_poner", "prog_color", "prog_limpiar", "prog_apuntar"):
             try:
                 if tipo == "prog_apuntar":
-                    avisos = self.prog_apuntar(mensaje["numeros"], mensaje["x"], mensaje["y"], mensaje["z"])
-                    if avisos:
-                        await origen.send_str(json.dumps({"tipo": "error", "texto": " · ".join(avisos)}))
+                    r = self.prog_apuntar(mensaje["numeros"], mensaje["x"], mensaje["y"], mensaje["z"])
+                    # a quien tocó: cuánto queda cada haz del punto (el 3D lo muestra en el aviso)
+                    await origen.send_str(json.dumps({"tipo": "apuntado", "avisos": r["avisos"],
+                                                      "errores": {str(n): e for n, e in r["errores"].items()}},
+                                                     ensure_ascii=False))
                 elif tipo == "prog_poner":
                     self.prog_poner(mensaje["numeros"], str(mensaje["atributo"]), float(mensaje["valor"]),
                                     str(mensaje.get("celda", "*")))
