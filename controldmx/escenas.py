@@ -775,6 +775,29 @@ class Reproductor:
         error = golpe - round(golpe)
         self._golpe_base -= error * 0.6                 # corrección suave, sin saltos bruscos
 
+    def seguir_golpe(self, bpm: float, pos: Optional[int] = None) -> bool:
+        """Tempo externo exacto (VirtualDJ por OS2L): se llama justo cuando suena un golpe.
+        El BPM queda el que manda el programa y ese instante cae en un tiempo entero; con
+        «pos» (número de golpe de la canción) los compases también quedan alineados
+        (pos % 4 == 0 es el primer tiempo del compás). False si el BPM no sirve."""
+        try:
+            bpm = float(bpm)
+        except (TypeError, ValueError):
+            return False
+        if not 40 <= bpm <= 220:                         # 0 = tema parado
+            return False
+        self.bpm_confianza = 1.0
+        if abs(bpm - self._bpm) > 0.005:
+            self.bpm = round(bpm, 2)
+        golpe = self.golpe_en(self._reloj())
+        if pos is None:
+            destino = round(golpe)
+        else:
+            # el instante más cercano que está en el mismo lugar del compás que «pos»
+            destino = golpe + ((int(pos) - golpe + 2) % 4) - 2
+        self._golpe_base += destino - golpe
+        return True
+
     # --------------------------------------------------------- escenas propias
 
     def poner_propias(self, lista: list) -> None:

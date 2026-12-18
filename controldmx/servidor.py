@@ -72,6 +72,7 @@ class Consola:
         self.ruta_config = ruta_config
         self._cambiando_salida = asyncio.Lock()
         self.cierre = asyncio.Event()        # pedido de cerrar la consola (POST /cerrar)
+        self.remoto = None                   # controldmx.remoto.Remoto: VirtualDJ, OSC y celular
         self.patch = patch
         self.ruta_show = ruta_show
         self.show = show or {"nombre": "Sin título", "version": 1}
@@ -209,8 +210,17 @@ class Consola:
             await bucle.run_in_executor(None, nueva.iniciar)
             self.config = nueva_config
             logging.getLogger("controldmx.enlace").info("salida elegida en la pantalla: %s", nueva_config)
-            if self.ruta_config is not None:
-                guardar_json(self.ruta_config, nueva_config)
+            self.guardar_config()
+
+    def guardar_config(self) -> None:
+        """Guarda la salida en config.json sin perder las otras claves (p. ej. «remoto»)."""
+        if self.ruta_config is None:
+            return
+        try:
+            previo = json.loads(self.ruta_config.read_text(encoding="utf-8")) if self.ruta_config.exists() else {}
+        except (ValueError, OSError):
+            previo = {}
+        guardar_json(self.ruta_config, {**(previo if isinstance(previo, dict) else {}), **self.config})
 
     def _guardar_escenas(self) -> None:
         r = self.reproductor
@@ -499,6 +509,10 @@ class Consola:
         tipo = mensaje.get("tipo")
         if tipo in servidor_ritmo.MENSAJES:
             await servidor_ritmo.atender(self, mensaje, origen)
+            return
+        if tipo in ("remoto_info", "remoto_config"):          # ventana Remoto (controldmx/remoto.py)
+            if self.remoto is not None:
+                await self.remoto.atender(mensaje, origen)
             return
         if tipo == "canal":
             # «universo» es opcional (1 si no viene): canal 1..512 de ese universo
@@ -889,8 +903,7 @@ class Consola:
         elif tipo == "tasa" and hasattr(self.salida, "poner_tasa"):
             self.salida.poner_tasa(int(mensaje["valor"]))
             self.config["tasa"] = normalizar_config({**self.config, "tasa": int(mensaje["valor"])})["tasa"]
-            if self.ruta_config is not None:
-                guardar_json(self.ruta_config, self.config)
+            self.guardar_config()
         else:
             return
         await self.difundir(self.estado_completo())
@@ -1011,7 +1024,7 @@ class Consola:
         async def sin_cache(request, handler):
             # Que el navegador no use archivos viejos de la pantalla después de una actualización
             respuesta = await handler(request)
-            if request.path == "/" or request.path.startswith("/web/"):
+            if request.path in ("/", "/movil") or request.path.startswith("/web/"):
                 respuesta.headers["Cache-Control"] = "no-cache"
             return respuesta
 
@@ -1027,7 +1040,10 @@ class Consola:
         app.router.add_post("/cerrar", cerrar)
         app.router.add_get("/ws", self.ws)
         app.router.add_get("/", lambda _p: web.FileResponse(RUTA_WEB / "index.html"))
+        app.router.add_get("/movil", lambda _p: web.FileResponse(RUTA_WEB / "movil.html"))   # celular / tablet
         app.router.add_static("/web/", RUTA_WEB)
+        if self.remoto is not None:
+            self.remoto.enganchar(app)                      # OSC y VirtualDJ arrancan y paran con la consola
 
         async def al_iniciar(app):
             self.salida.iniciar()

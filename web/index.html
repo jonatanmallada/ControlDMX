@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#14161b">
 <link rel="stylesheet" href="/web/consola.css">
 <link rel="stylesheet" href="/web/ritmo.css">
+<link rel="stylesheet" href="/web/remoto.css">
 </head>
 <body>
 <header class="barra">
@@ -40,6 +41,7 @@
 
   <button class="tecla" id="prueba"><span class="led"></span>Prueba de fundido</button>
   <button class="tecla" id="midi-abrir" title="Controlador MIDI"><span class="led" id="midi-led"></span>MIDI</button>
+  <button class="tecla" id="remoto-abrir" title="Celular, VirtualDJ y OSC"><span class="led" id="remoto-led"></span>Remoto</button>
   <button class="tecla" id="deshacer" title="Deshacer el último cambio guardado (Ctrl+Z)">↶ Deshacer</button>
   <button class="tecla" id="versiones-abrir" title="Volver a una versión anterior del show">Versiones</button>
 
@@ -323,6 +325,14 @@
   <div class="conexion-cuerpo" id="conexion-cuerpo"><div class="ayuda">Buscando puertos…</div></div>
 </dialog>
 
+<dialog class="mapeo remoto-dialogo" id="remoto-dialogo" aria-labelledby="remoto-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Celular, VirtualDJ y OSC</div><h2 id="remoto-titulo">Control remoto</h2></div>
+    <button class="tecla" id="remoto-cerrar">Cerrar</button>
+  </header>
+  <div class="remoto-cuerpo" id="remoto-cuerpo"><div class="ayuda">Preguntando a la consola…</div></div>
+</dialog>
+
 <dialog class="mapeo versiones-dialogo" id="versiones-dialogo" aria-labelledby="versiones-titulo">
   <header class="mapeo-cabecera">
     <div><div class="rotulo">Show</div><h2 id="versiones-titulo">Versiones guardadas</h2></div>
@@ -379,6 +389,8 @@
 <script src="/web/conexion.js"></script>
 <script src="/web/ritmo.js"></script>
 <script src="/web/cues.js"></script>
+<script src="/web/qr.js"></script>
+<script src="/web/remoto.js"></script>
 <script type="importmap">{ "imports": { "three": "/web/vendor/three/three.module.min.js" } }</script>
 <script type="module" src="/web/escenario.js"></script>
 </body>
