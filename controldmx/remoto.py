@@ -222,7 +222,7 @@ def os2l_a_acciones(evento: dict, consola) -> list:
     """Botones («btn») y comandos («cmd») de VirtualDJ a mensajes de ``Consola.atender``.
 
     Botones (por nombre, sin importar mayúsculas ni acentos): «blackout», «tap», «go»,
-    «atras», «siguiente», «parar», «play», «ejecutor N», «escena NOMBRE» o «escena N»,
+    «atras», «siguiente», «parar», «cola play», «ejecutor N», «escena NOMBRE» o «escena N»,
     o directamente el nombre de una escena. Comandos: id 0 = gran master, 1 a 8 = fader
     del ejecutor (param en %)."""
     tipo = evento.get("evt")
@@ -253,7 +253,9 @@ def os2l_a_acciones(evento: dict, consola) -> list:
     sueltos = {"tap": "tempo_tap", "go": "cue_go", "cue go": "cue_go", "atras": "cue_atras",
                "back": "cue_atras", "cue atras": "cue_atras", "siguiente": "cola_siguiente",
                "next": "cola_siguiente", "parar": "escena_detener", "stop": "escena_detener",
-               "play": "cola_reproducir"}
+               # sólo «cola play»: un «play» suelto puede ser el play del deck de VirtualDJ
+               # y arrancaba la cola en bucle sin que nadie la pidiera (2026-12-18)
+               "cola play": "cola_reproducir", "cola reproducir": "cola_reproducir"}
     if nombre in sueltos:
         return [{"tipo": sueltos[nombre]}]
     r = consola.reproductor

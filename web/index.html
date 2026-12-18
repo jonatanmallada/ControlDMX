@@ -34,6 +34,9 @@
     <span class="medida" id="interfaz-medida"></span>
   </div>
 
+  <button class="tecla prendido-boton" id="prendido-abrir" title="¿Qué está prendido? Todo lo que está dando luz y quién lo puso"
+    aria-label="¿Qué está prendido?"><span class="led" id="prendido-led"></span><span id="prendido-cuenta">—</span></button>
+
   <button class="tecla" id="midi-abrir" title="Controlador MIDI"><span class="led" id="midi-led"></span>MIDI</button>
   <button class="tecla" id="remoto-abrir" title="Celular, VirtualDJ y OSC"><span class="led" id="remoto-led"></span>Remoto</button>
   <button class="tecla" id="deshacer" title="Deshacer el último cambio guardado (Ctrl+Z)">↶ Deshacer</button>
@@ -137,6 +140,7 @@
     <div class="mon-red" id="mon-red"></div>
     <canvas id="mon-grafico" height="70" aria-label="Paquetes por segundo de los últimos dos minutos"></canvas>
     <div class="universos-sel segmentos" id="universo-monitor" aria-label="Universo del monitor"></div>
+    <p class="mon-origen" id="mon-origen" aria-live="polite">Pasá el mouse por un canal para ver qué capa le da el valor.</p>
     <div class="mon-grilla" id="mon-grilla"></div>
     <p class="ayuda">Tocá un canal para probarlo: se abre en Canales con su fader.</p>
   </section>
@@ -416,6 +420,21 @@
   <div class="remoto-cuerpo" id="remoto-cuerpo"><div class="ayuda">Preguntando a la consola…</div></div>
 </dialog>
 
+<dialog class="mapeo prendido-dialogo" id="prendido-dialogo" aria-labelledby="prendido-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">En vivo</div><h2 id="prendido-titulo">¿Qué está prendido?</h2></div>
+    <div class="prendido-acciones">
+      <button class="tecla peligro" id="prendido-todo" title="Baja Canales, suelta Programador, flashes y ejecutores, para la prueba y el humo. La escena queda; el show guardado no cambia">Liberar todo</button>
+      <button class="tecla" id="prendido-cerrar">Cerrar</button>
+    </div>
+  </header>
+  <p class="ayuda prendido-resumen" id="prendido-resumen"></p>
+  <div class="prendido-lista" id="prendido-lista"></div>
+  <h3 class="prendido-sub">Últimos cambios de escena</h3>
+  <ol class="prendido-cambios" id="prendido-cambios"></ol>
+  <p class="ayuda prendido-pie">También queda anotado en registros\escenas.log. En el Monitor, pasá el mouse por un canal para ver qué capa le da el valor.</p>
+</dialog>
+
 <dialog class="mapeo versiones-dialogo" id="versiones-dialogo" aria-labelledby="versiones-titulo">
   <header class="mapeo-cabecera">
     <div><div class="rotulo">Show</div><h2 id="versiones-titulo">Versiones guardadas</h2></div>
@@ -520,6 +539,7 @@
 <script src="/web/ejecutores.js"></script>
 <script src="/web/midi.js"></script>
 <script src="/web/extras.js"></script>
+<script src="/web/prendido.js"></script>
 <script src="/web/montajes.js"></script>
 <script src="/web/conexion.js"></script>
 <script src="/web/ritmo.js"></script>

@@ -107,10 +107,12 @@ class PruebasSalida(unittest.TestCase):
         time.sleep(0.5)
         s.cerrar()
         self.assertEqual(puerto.escrito[0], SALUDO_CONECTAR)
-        tramas = [leer_trama(t) for t in puerto.escrito[1:-2]]
-        self.assertEqual(len(tramas), 1, "sin cambios: sólo el estado inicial")
+        cierre = SalidaBluetooth.TRAMAS_CIERRE
+        tramas = [leer_trama(t) for t in puerto.escrito[1:-1 - cierre]]
+        self.assertEqual(len(tramas), 1, "sin cambios (antes de REPETIR): sólo el estado inicial")
         self.assertEqual(tramas[0].universe[0], 255)
-        self.assertEqual(leer_trama(puerto.escrito[-2]).universe, bytes(512), "al cerrar apaga")
+        for t in puerto.escrito[-1 - cierre:-1]:
+            self.assertEqual(leer_trama(t).universe, bytes(512), "al cerrar: varias tramas en reposo")
         self.assertEqual(puerto.escrito[-1], SALUDO_DESCONECTAR)
         self.assertTrue(puerto.cerrado)
 
@@ -120,8 +122,8 @@ class PruebasSalida(unittest.TestCase):
         s.iniciar()
         time.sleep(1.0)
         s.cerrar()
-        tramas = len(puerto.escrito) - 3          # menos saludo, apagado y despedida
-        self.assertEqual(tramas, 1, "sólo la trama inicial con el estado al conectar")
+        tramas = len(puerto.escrito) - 2 - SalidaBluetooth.TRAMAS_CIERRE   # menos saludo, reposo y despedida
+        self.assertEqual(tramas, 2, "la trama inicial al conectar y UNA repetición (por si se perdió)")
 
     def test_con_cambios_va_a_la_tasa_pedida(self):
         puerto = PuertoFalso()

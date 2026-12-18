@@ -570,14 +570,14 @@ class Lineas:
         r = self._r
         if nombre == APAGAR:
             if r.activa is not None:
-                r.detener_cola()
-                r.detener(fundido, fundido)
+                r.detener_cola(quien=f"línea en {_mmss(t)}")
+                r.detener(fundido, fundido, quien=f"línea en {_mmss(t)}")
             return
         if r.activa is not None and r.activa.nombre == r._nombre_actual(nombre):
             return
         try:
-            r.detener_cola()
-            r.activar(nombre, fundido, fundido)
+            r.detener_cola(quien=f"línea en {_mmss(t)}")
+            r.activar(nombre, fundido, fundido, quien=f"línea en {_mmss(t)}")
         except ValueError:
             avisos.append(f"Línea en {_mmss(t)}: no existe la escena «{nombre}»")
 

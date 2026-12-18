@@ -17,7 +17,7 @@ let ws = null;
 // ------------------------------------------------------------------ conexión
 
 function conectar() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`ws://${location.host}/ws?desde=celular`);    // el registro de escenas dice «celular»
   ws.onopen = () => { $("m-led").classList.add("ok"); avisar(""); };
   ws.onmessage = (e) => recibir(JSON.parse(e.data));
   ws.onclose = () => {

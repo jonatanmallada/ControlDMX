@@ -90,7 +90,24 @@ function enviarPronto(clave, m) {
   pendientes.set(clave, m);
   if (programado) return;
   programado = true;
-  requestAnimationFrame(() => { pendientes.forEach((x) => C.enviar(x)); pendientes.clear(); programado = false; });
+  requestAnimationFrame(() => { pendientes.forEach((x) => mandar(x)); pendientes.clear(); programado = false; });
+}
+
+// lo que manda el controlador va marcado: el registro de escenas dice «MIDI (pantalla)»
+const mandar = (m) => C.enviar({ ...m, via: "MIDI" });
+// destinos continuos (fader / perilla): todos los valores cuentan
+const CONTINUOS = new Set(["ejecutor_nivel", "gran_master", "velocidad"]);
+// último estado (apretado o no) de cada CC: un fader o perilla mapeado a un botón
+// (p. ej. «Cola: reproducir») mandaba la orden con cada valor arriba de 64; ahora sólo
+// al cruzar (como un botón de verdad)
+const estadoCC = new Map();
+// ejecutores apretados desde el controlador: si se desenchufa con uno apretado, el "soltar"
+// no llega nunca y el ejecutor quedaba prendido: se sueltan al perder el dispositivo
+const apretadosMIDI = new Set();
+function soltarMIDI() {
+  apretadosMIDI.forEach((n) => mandar({ tipo: "ejecutor_soltar", numero: n }));
+  apretadosMIDI.clear();
+  estadoCC.clear();
 }
 
 function ejecutar(destino, valor, apretado) {
@@ -98,23 +115,25 @@ function ejecutar(destino, valor, apretado) {
   const nivel255 = Math.round(valor / 127 * 255);
   switch (tipo) {
     case "ejecutor_nivel": return enviarPronto(destino, { tipo: "ejecutor_nivel", numero: Number(arg), nivel: nivel255 });
-    case "ejecutor_boton": return C.enviar({ tipo: apretado ? "ejecutor_presionar" : "ejecutor_soltar", numero: Number(arg) });
+    case "ejecutor_boton":
+      (apretado ? apretadosMIDI.add(Number(arg)) : apretadosMIDI.delete(Number(arg)));
+      return mandar({ tipo: apretado ? "ejecutor_presionar" : "ejecutor_soltar", numero: Number(arg) });
     case "gran_master": return enviarPronto(destino, { tipo: "gran_master", valor: nivel255 });
     case "velocidad": return enviarPronto(destino, { tipo: "escena_ajustes", velocidad: Math.round((0.25 + valor / 127 * 2.75) * 20) / 20 });
   }
   if (!apretado) return;                    // el resto actúa al apretar
   switch (tipo) {
-    case "blackout": return C.enviar({ tipo: "blackout", valor: !blackout });
-    case "tap": return C.enviar({ tipo: "tempo_tap" });
+    case "blackout": return mandar({ tipo: "blackout", valor: !blackout });
+    case "tap": return mandar({ tipo: "tempo_tap" });
     case "bpm_auto": return $("bpm-auto").click();
-    case "siguiente": return C.enviar({ tipo: "cola_siguiente" });
-    case "cola_play": return C.enviar({ tipo: "cola_reproducir", desde: 0 });
-    case "cola_stop": return C.enviar({ tipo: "cola_detener" });
-    case "quitar_escena": return C.enviar({ tipo: "escena_detener" });
-    case "soltar_programador": return C.enviar({ tipo: "prog_limpiar" });
-    case "cue_go": return C.enviar({ tipo: "cue_go" });
-    case "cue_atras": return C.enviar({ tipo: "cue_atras" });
-    case "escena": return C.enviar({ tipo: "escena_activar", nombre: arg });
+    case "siguiente": return mandar({ tipo: "cola_siguiente" });
+    case "cola_play": return mandar({ tipo: "cola_reproducir", desde: 0 });
+    case "cola_stop": return mandar({ tipo: "cola_detener" });
+    case "quitar_escena": return mandar({ tipo: "escena_detener" });
+    case "soltar_programador": return mandar({ tipo: "prog_limpiar" });
+    case "cue_go": return mandar({ tipo: "cue_go" });
+    case "cue_atras": return mandar({ tipo: "cue_atras" });
+    case "escena": return mandar({ tipo: "escena_activar", nombre: arg });
   }
 }
 
@@ -135,7 +154,17 @@ function procesar(datos) {
     return;
   }
   if (!activoAca) return;
-  for (const x of mapa) if (x.tipo === tipo && x.canal === canal && x.numero === numero) ejecutar(x.destino, valor, apretado);
+  let cruzo = true;
+  if (tipo === "cc") {
+    const clave = `${canal}:${numero}`;
+    cruzo = estadoCC.get(clave) !== apretado;
+    estadoCC.set(clave, apretado);
+  }
+  for (const x of mapa) {
+    if (x.tipo !== tipo || x.canal !== canal || x.numero !== numero) continue;
+    if (!cruzo && !CONTINUOS.has(x.destino.split(":")[0])) continue;
+    ejecutar(x.destino, valor, apretado);
+  }
 }
 
 function guardar() { C.enviar({ tipo: "midi_guardar", mapa, plantilla }); }
@@ -180,7 +209,7 @@ function elegirDispositivo() {
   const preferido = localStorage.getItem("midi-dispositivo") || "";
   const entradas = [...acceso.inputs.values()];
   const nueva = entradas.find((i) => i.name === preferido) || entradas[0] || null;
-  if (entrada && entrada !== nueva) entrada.onmidimessage = null;
+  if (entrada && entrada !== nueva) { entrada.onmidimessage = null; soltarMIDI(); }
   entrada = nueva;
   if (entrada) {
     entrada.onmidimessage = (ev) => procesar(ev.data);

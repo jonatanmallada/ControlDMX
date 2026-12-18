@@ -84,8 +84,8 @@ class PruebasOpenDmx(unittest.TestCase):
         tramas = puerto.tramas()
         # aunque los valores no cambian, la señal se repite (~30 por segundo)
         self.assertGreaterEqual(len(tramas), 6)
-        self.assertTrue(all(t[:2] == bytes([0, 200]) for t in tramas[:-1]))
-        self.assertEqual(tramas[-1], bytes(513), "al cerrar manda todo en 0")
+        self.assertTrue(all(t[:2] == bytes([0, 200]) for t in tramas[:-5]))
+        self.assertEqual(tramas[-5:], [bytes(513)] * 5, "al cerrar manda varias tramas en reposo (todo en 0)")
         self.assertTrue(puerto.cerrado)
         # cada trama va precedida de BREAK (True) y MAB (False)
         for i, e in enumerate(puerto.eventos):

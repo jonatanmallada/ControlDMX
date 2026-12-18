@@ -36,6 +36,49 @@ def _byte(valor: int) -> int:
     return max(0, min(255, int(valor)))
 
 
+# Capas que pueden dar el valor final de un canal (Motor.salidas(origen=…)), con su nombre
+# para las pantallas. «reposo» = sin escena: lo que queda cuando no hay nada (todo 0, salvo
+# láseres que no se apagan por DMX, que quedan con su haz más chico).
+NOMBRES_CAPA = {
+    "reposo": "Reposo", "escena": "Escena", "canales": "Canales (faders)",
+    "programador": "Programador", "ejecutores": "Ejecutores", "flash": "Flash",
+    "prueba": "Prueba de velocidad", "ritmo": "Al ritmo (latigazos)",
+    "move_in_black": "Move in Black", "humo": "Humo", "posproceso": "Post-proceso",
+    "blackout": "Blackout",
+}
+
+
+def trama_reposo(resumen: list) -> bytes:
+    """Los 4096 canales «en reposo»: todo a 0, salvo los láseres que no se apagan por DMX
+    (fisico.apaga_por_dmx = False, el K800): a esos se les deja el haz lo más chico
+    posible (tamaño en su tramo «manual» y puntos), como hace la escena sin láser. Es lo
+    que se manda al cerrar la consola y lo que sale cuando no hay escena."""
+    u = bytearray(CANALES_TOTALES)
+    for e in resumen:
+        if e.get("tipo") != "laser" or (e.get("fisico") or {}).get("apaga_por_dmx") is not False:
+            continue
+        rangos_equipo = e.get("rangos") or []
+        for i, c in enumerate(e.get("canales", [])):
+            tipo = {"haz.zoom": "manual", "laser.punto": "puntos"}.get(c.get("atributo"))
+            if tipo is None:
+                continue
+            rangos = rangos_equipo[i] if i < len(rangos_equipo) else []
+            r = next((x for x in rangos if x.get("tipo") == tipo), None)
+            g = int(e.get("inicio", e.get("direccion", 1))) + i
+            if r and 1 <= g <= CANALES_TOTALES:
+                u[g - 1] = _byte(r["desde"])
+    return bytes(u)
+
+
+def contar_origenes(origen: list, valores: bytes) -> dict:
+    """{capa: cantidad de canales encendidos (> 0) cuyo valor final da esa capa}."""
+    cuenta: dict = {}
+    for o, v in zip(origen, valores):
+        if o and v:
+            cuenta[o] = cuenta.get(o, 0) + 1
+    return cuenta
+
+
 class Motor:
     """Estado de la consola y cálculo de la salida. Se puede usar desde varios hilos."""
 
@@ -59,6 +102,10 @@ class Motor:
         # Post-procesos sobre la mezcla, antes del gran master (en orden): latigazos de
         # «Al ritmo», Move in Black, humo. Cada uno recibe el universo y lo cambia en el lugar.
         self.posprocesos: list[Callable[[bytearray], None]] = []
+        # Nombre de cada post-proceso (para saber qué capa dio el valor de un canal).
+        self.nombres_posprocesos: list[str] = []
+        # Reposo: los 4096 canales cuando no hay nada (ver trama_reposo). None = todo 0.
+        self.reposo: Optional[Callable[[], bytes]] = None
         # Prueba de velocidad: fundido continuo 0 → 255 → 0 en los canales indicados.
         self._prueba_canales: Optional[range] = None
         self._prueba_periodo = 2.0
@@ -114,6 +161,28 @@ class Motor:
         with self._candado:
             return sorted(self._flashes)
 
+    def soltar_flashes(self) -> int:
+        """Suelta todos los flashes (p. ej. un «soltar» que se perdió). Devuelve cuántos había."""
+        with self._candado:
+            n = len(self._flashes)
+            self._flashes.clear()
+            return n
+
+    def faders_arriba(self) -> int:
+        """Cuántos faders de Canales están arriba de 0 (en los 8 universos)."""
+        with self._candado:
+            return CANALES_TOTALES - self._faders.count(0)
+
+    def trama_reposo(self) -> bytes:
+        """Los 4096 canales en reposo (todo 0 si no hay función de reposo)."""
+        datos = b""
+        if self.reposo is not None:
+            try:
+                datos = bytes(self.reposo())[:CANALES_TOTALES]
+            except Exception:
+                datos = b""
+        return datos.ljust(CANALES_TOTALES, b"\x00")
+
     def poner_gran_master(self, valor: int) -> None:
         self.gran_master = _byte(valor)
 
@@ -145,36 +214,75 @@ class Motor:
 
     # ------------------------------------------------------------------ salida
 
-    def salidas(self) -> bytes:
-        """Los 8 universos (4096 valores, canal global) que salen en este instante."""
+    def salidas(self, origen: Optional[list] = None) -> bytes:
+        """Los 8 universos (4096 valores, canal global) que salen en este instante.
+
+        Si se da ``origen`` (una lista), se llena con 4096 claves de NOMBRES_CAPA: qué capa
+        dio el valor final de cada canal (None = nadie: sale 0). Lo usa el panel
+        «¿Qué está prendido?» y el Monitor."""
+        seguir = origen is not None
+        if seguir:
+            origen[:] = [None] * CANALES_TOTALES
         if self.blackout:
-            return bytes(CANALES_TOTALES)
+            # blackout: el reposo (los láseres que no se apagan, con el haz más chico)
+            if seguir:
+                origen[:] = ["blackout"] * CANALES_TOTALES
+            return self.trama_reposo()
         base = self.capa() if self.capa is not None else None
-        universo = bytearray(CANALES_TOTALES)
         if base is not None:
             base = bytes(base[:CANALES_TOTALES])
+            universo = bytearray(CANALES_TOTALES)
             universo[:len(base)] = base
+            if seguir:
+                origen[:len(base)] = ["escena"] * len(base)
+        else:
+            universo = bytearray(self.trama_reposo())
+            if seguir:
+                for i, v in enumerate(universo):
+                    if v:
+                        origen[i] = "reposo"
+
+        def marcar(antes: bytes, capa: str) -> None:
+            for i, (a, b) in enumerate(zip(antes, universo)):
+                if a != b:
+                    origen[i] = capa
+
         with self._candado:
             # los faders arriba de 0 mandan sobre la escena (corrección en vivo)
             if self._faders.count(0) != CANALES_TOTALES:
                 for i, v in enumerate(self._faders):
                     if v:
                         universo[i] = v
+                        if seguir:
+                            origen[i] = "canales"
             if self.capa_programador is not None:
                 for canal, v in self.capa_programador().items():
                     if 1 <= canal <= CANALES_TOTALES:
                         universo[canal - 1] = v
+                        if seguir:
+                            origen[canal - 1] = "programador"
             if self.capa_ejecutores is not None:
+                antes = bytes(universo) if seguir else None
                 self.capa_ejecutores(universo)
+                if seguir:
+                    marcar(antes, "ejecutores")
             for c in self._flashes:
                 universo[c - 1] = 255
+                if seguir:
+                    origen[c - 1] = "flash"
         canales = self._prueba_canales
         if canales is not None:
             valor = self._valor_prueba()
             for c in canales:
                 universo[c - 1] = valor
-        for proceso in list(self.posprocesos):
+                if seguir:
+                    origen[c - 1] = "prueba"
+        nombres = list(self.nombres_posprocesos)
+        for k, proceso in enumerate(list(self.posprocesos)):
+            antes = bytes(universo) if seguir else None
             proceso(universo)
+            if seguir:
+                marcar(antes, nombres[k] if k < len(nombres) else "posproceso")
         gm = self.gran_master
         if gm < 255:
             if self.mascara_master is None:
@@ -205,7 +313,22 @@ class Motor:
             return self._cache[1]
 
     def fuente(self, universo: int) -> Callable[[], bytes]:
-        """Función que da los 512 valores del universo (para las salidas)."""
+        """Función que da los 512 valores del universo (para las salidas). Tiene además
+        ``.reposo()``: los 512 valores en reposo, lo que la salida manda al cerrarse."""
         _comprobar_universo(universo)
-        desde = (universo - 1) * CANALES
-        return lambda: self.salidas_recientes()[desde:desde + CANALES]
+        return _Fuente(self, universo)
+
+
+class _Fuente:
+    """Lo que leen las salidas: llamarla da el universo en vivo; ``reposo()``, el de cierre."""
+
+    def __init__(self, motor: Motor, universo: int):
+        self._motor = motor
+        self.universo = universo
+        self._desde = (universo - 1) * CANALES
+
+    def __call__(self) -> bytes:
+        return self._motor.salidas_recientes()[self._desde:self._desde + CANALES]
+
+    def reposo(self) -> bytes:
+        return self._motor.trama_reposo()[self._desde:self._desde + CANALES]

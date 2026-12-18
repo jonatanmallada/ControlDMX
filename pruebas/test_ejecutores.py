@@ -93,7 +93,8 @@ class PruebasEjecutores(unittest.TestCase):
 
     def test_vacio_no_hace_nada(self):
         self.ej.presionar(8)
-        self.assertEqual(max(self.m.salida()), 0)
+        # nada encendido: sólo el reposo (el láser K800 no se apaga por DMX: haz al mínimo)
+        self.assertEqual(self.m.salida(), self.m.trama_reposo()[:512])
 
     def test_mapa_midi_se_guarda_limpio(self):
         import asyncio

@@ -13,6 +13,8 @@ Se abre en http://localhost:8765 . Ctrl+C para cerrar (apaga las luces y descone
 import argparse
 import asyncio
 import json
+import signal
+import socket
 import sys
 import uuid
 import webbrowser
@@ -124,6 +126,12 @@ def main() -> None:
     remoto = Remoto(consola, config_remoto, ruta_config=guardar_config, red_forzada=args.red, pisar=pisar_remoto)
 
     host = "0.0.0.0" if args.red else "127.0.0.1"
+    if not puerto_libre(host, args.http):
+        # Otra consola sigue abierta (p. ej. una que quedó huérfana): no se toca la interfaz,
+        # porque las dos se pelearían por las luces. Antes se conectaba igual y moría después
+        # (registros\consola.log, 2026-12-18 11:30: «error while attempting to bind»).
+        print(f"El puerto {args.http} ya lo usa otra consola: no arranco (no toco la interfaz)")
+        sys.exit(1)
     url = f"http://localhost:{args.http}"
     print(f"ControlDMX en {url}  —  show: {show.get('nombre')} ({len(patch.equipos)} equipos)"
           f"  —  salida: {salida.nombre}  —  Ctrl+C para cerrar\nRegistro del enlace: {ruta_registro}")
@@ -137,20 +145,39 @@ def main() -> None:
         webbrowser.open(url)
     async def correr():
         # como web.run_app, pero también se cierra cuando el lanzador lo pide (POST /cerrar)
+        # o llega una señal de cierre (Ctrl+Break, cierre de la ventana de consola)
+        bucle = asyncio.get_running_loop()
+        for nombre in ("SIGTERM", "SIGBREAK"):
+            if hasattr(signal, nombre):
+                try:
+                    signal.signal(getattr(signal, nombre),
+                                  lambda *_: bucle.call_soon_threadsafe(consola.cierre.set))
+                except (ValueError, OSError):
+                    pass
         runner = web.AppRunner(consola.aplicacion())
-        await runner.setup()
-        await web.TCPSite(runner, host, args.http).start()
-        await remoto.abrir_red(runner, args.http)        # celular permitido: también en las IP de la red
+        await runner.setup()                       # arranca la salida: lo primero que manda es el estado actual (reposo)
         try:
+            await web.TCPSite(runner, host, args.http).start()
+            await remoto.abrir_red(runner, args.http)        # celular permitido: también en las IP de la red
             await consola.cierre.wait()
         finally:
-            await runner.cleanup()                 # apaga las luces y desconecta la interfaz
+            await runner.cleanup()                 # deja las luces en reposo y desconecta la interfaz
 
     try:
         asyncio.run(correr())
     except KeyboardInterrupt:
         pass
-    print("Consola cerrada: luces apagadas y interfaz desconectada.")
+    print("Consola cerrada: luces en reposo e interfaz desconectada.")
+
+
+def puerto_libre(host: str, puerto: int) -> bool:
+    """¿Se puede abrir la pantalla en ese puerto? (si no, hay otra consola andando)"""
+    with socket.socket() as s:
+        try:
+            s.bind((host, puerto))
+            return True
+        except OSError:
+            return False
 
 
 if __name__ == "__main__":
