@@ -13,6 +13,8 @@ una consola profesional.
   pórticos; las luces simuladas con los mismos valores que salen por DMX. Modo **Show** y **Diseño**.
 - **Biblioteca** de equipos: crear y editar tipos de luz, importar perfiles de QLC+ y Open Fixture
   Library, medir la velocidad real del estrobo.
+- **Cues con GO**: listas de momentos por evento (boda, XV, obra) que en vivo se pasan con
+  la barra espaciadora.
 - **Controlador MIDI** (APC mini, nanoKONTROL2 o «aprender»), **Monitor** DMX, **deshacer**.
 
 ## ¿Con qué interfaces DMX funciona?
@@ -129,6 +131,20 @@ grande), esa luz va a 0 entre 0,3 y 0,5 s y vuelve, así no se ve girar la rueda
 de donde venga el cambio (escena, programador, faders, ejecutores). Con una escena propia,
 la luz que está apagada en un paso deja ya puesta la rueda, el gobo y la posición del
 próximo paso en que se prende. Se puede sacar luz por luz; los láseres no se tocan.
+## Cues: el evento con un solo botón
+
+En la pestaña **Cues** (`Alt`+`8`) armás antes una lista por evento (ej. «Boda Pérez») con sus
+momentos: «1 Recepción», «2 Entrada de los novios», «3 Vals»… Cada cue puede:
+
+- poner una **escena** (automática o propia) o **apagarla** a negro;
+- **prender o apagar ejecutores** (tocá el número: verde prende, rojo apaga, gris no lo toca);
+- cambiar el **BPM**;
+- con **tiempo de entrada** (lo que sube) y **de salida** (lo que baja), una **espera** para que
+  entre sola N segundos después de la anterior y una **nota** para el operador.
+
+En vivo: **GO** o la **barra espaciadora** pasa a la siguiente, **Retroceso** vuelve a la anterior
+y ▶ en una cue salta directo. Lo que la cue no nombra queda como estaba, y el GO nunca toca el
+programador ni los faders. Se puede asignar GO y Atrás a un botón del **controlador MIDI**.
 
 ## ⚠ Láseres
 

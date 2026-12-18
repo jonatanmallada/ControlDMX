@@ -22,6 +22,7 @@ from .escenario import (EscenarioInvalido, aplicar_escenografia, escenografias_b
                         validar as validar_escenario)
 import xml.etree.ElementTree as ET
 
+from .cues import TIPOS_MENSAJE as MENSAJES_CUES, Cues
 from .ejecutores import Ejecutores, info as info_ejecutores
 from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
@@ -100,6 +101,8 @@ class Consola:
         self.ejecutores.cargar(self.show.get("ejecutores", []))
         self.motor.capa_ejecutores = self.ejecutores.aplicar
         self._ejecutores_de: dict = {}       # pantalla → ejecutores en flash que mantiene
+        self.cues = Cues(self.reproductor, self.ejecutores)     # lista de cues con GO (cues.py)
+        self.cues.cargar(self.show.get("cues"))
         self._ultima_version = None          # (hora, archivo) de la última versión guardada
         self.reproductor.vista_previa = self.vista_previa
         # «Al ritmo», humo y Move in Black (servidor_ritmo.py): capa de escena con
@@ -231,6 +234,7 @@ class Consola:
                 "midi": self.show.get("midi", {"mapa": [], "plantilla": ""}),
                 "paletas": self.show.get("paletas", []),
                 "grupos": self.show.get("grupos", []),
+                "cues": self.cues.estado(),
                 # luces de izquierda a derecha en el escenario (mitades, pares/impares, espejo)
                 "orden_escenario": ordenar([e.numero for e in self.patch.equipos if e.perfil],
                                            posiciones_x(self.show.get("escenario") or {})),
@@ -386,6 +390,7 @@ class Consola:
         self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
         self.ejecutores.cargar(datos.get("ejecutores", []))
         servidor_ritmo.cargar(self, datos)
+        self.cues.cargar(datos.get("cues"))
         self._actualizar_patch()
         self._ultima_version = None
         self.guardar_show()                      # la restauración queda como versión nueva (se puede rehacer)
@@ -612,6 +617,17 @@ class Consola:
                     self.guardar_show()
             # también a la ventana que lo mandó: el cambio puede venir del controlador MIDI
             await self.difundir({"tipo": "ejecutores", "ejecutores": ej.estado()})
+            return
+        elif tipo in MENSAJES_CUES:
+            try:
+                avisos, guardar = self.cues.atender(tipo, mensaje)
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            if guardar:
+                self.show["cues"] = self.cues.a_dict()
+                self.guardar_show()
+            await self._difundir_cues(avisos)
             return
         elif tipo in ("deshacer", "version_restaurar", "versiones_lista"):
             try:
@@ -879,6 +895,25 @@ class Consola:
             return
         await self.difundir(self.estado_completo())
 
+    async def _difundir_cues(self, avisos=()) -> None:
+        """Después de un GO cambian la cue, la escena y los ejecutores: a todas las pantallas."""
+        await self.difundir({"tipo": "cues", "cues": self.cues.estado()})
+        await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+        await self.difundir({"tipo": "ejecutores", "ejecutores": self.ejecutores.estado()})
+        if avisos:
+            await self.difundir({"tipo": "error", "texto": " · ".join(avisos)})
+
+    async def vigilar_cues(self, _app) -> None:
+        """Esperas de la lista de cues: la cue que «entra sola» se dispara a tiempo."""
+        while True:
+            await asyncio.sleep(0.1)
+            try:
+                avisos = self.cues.revisar()
+                if avisos is not None:
+                    await self._difundir_cues(avisos)
+            except Exception:                  # nunca dejar de vigilar por un error suelto
+                logging.getLogger("controldmx.enlace").exception("error en la espera de las cues")
+
     # ------------------------------------------------------------------- rutas
 
     async def ws(self, peticion: web.Request) -> web.WebSocketResponse:
@@ -999,12 +1034,14 @@ class Consola:
             app["refresco"] = asyncio.create_task(self.refrescar(app))
             app["wifi"] = asyncio.create_task(self.vigilar_wifi(app))
             app["ritmo"] = asyncio.create_task(servidor_ritmo.ciclo(self))
+            app["cues"] = asyncio.create_task(self.vigilar_cues(app))
 
         async def al_cerrar(app):
             self.humo.apagar()                       # el humo nunca queda prendido al cerrar
             app["refresco"].cancel()
             app["wifi"].cancel()
             app["ritmo"].cancel()
+            app["cues"].cancel()
             for ws in list(self.clientes):
                 await ws.close()
             await asyncio.get_running_loop().run_in_executor(None, self.salida.cerrar)
