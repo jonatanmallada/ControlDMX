@@ -9,8 +9,15 @@ una consola profesional.
 - **Programador** por luz: color, intensidad, posición (con espejo), grupos y paletas.
 - **Ejecutores**: 8 faders con flash, acciones de show, looks y **efectos** (ondas, círculos,
   barridos) con mitades, alternadas y espejo.
-- **Escenario 3D**: el lugar, la tarima por módulos (cualquier forma), trípodes, torres y
-  pórticos; las luces simuladas con los mismos valores que salen por DMX. Modo **Show** y **Diseño**.
+- **Escenario 3D**: el lugar, la tarima por módulos (cualquier forma), trípodes, torres,
+  pórticos y truss (recto, en L, aro, semiaro y escenario con techo); las luces simuladas con
+  los mismos valores que salen por DMX. Modo **Show** y **Diseño**.
+  - **Objetos del salón** (Armar el lugar › Objetos): cabina de DJ, line array, sub, pantalla
+    LED, pista iluminada (toma el color de las luces), escalera, personas, músicos, grupos de
+    público y mesas con mantel. Son decorativos: se eligen, mueven y giran como las estructuras.
+  - **Gobos**: si el tipo de luz tiene canal `haz.gobo`, la mancha en el piso muestra un dibujo
+    (uno por tramo del canal) y gira con `haz.gobo_giro`.
+  - **Calidad Básica / Alta** (barra del 3D): Básica saca sombras y detalle para notebooks lentas.
 - **Biblioteca** de equipos: crear y editar tipos de luz, importar perfiles de QLC+ y Open Fixture
   Library, medir la velocidad real del estrobo.
 - **Cues con GO**: listas de momentos por evento (boda, XV, obra) que en vivo se pasan con

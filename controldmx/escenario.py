@@ -10,6 +10,7 @@ giro (grados; 0 = mira al público, positivo = gira hacia la derecha del públic
 e inclinación (grados hacia abajo).
 """
 
+import math
 from copy import deepcopy
 from typing import Optional
 
@@ -42,21 +43,70 @@ LADOS = ("superior", "inferior")
 #            lado «superior» = frente (al público) e «inferior» = dorso;
 #   · portico: dos patas de truss y una barra arriba; posiciones a lo largo de la barra,
 #              lado superior = apoyada arriba, inferior = colgada.
-TIPOS_SOPORTE = ("tripode", "torre", "portico")
+#   Más estructuras (pedido 2026-12-18, «más estructuras en el 3D»), todas de truss colgado o
+#   apoyado, con «altura» = cordón de abajo del truss:
+#   · truss:    travesaño recto de largo «barra»; «patas» = apoyado en dos torres, si no, colgado;
+#   · truss_l:  en L: tramo de largo «barra» y otro de largo «brazo» que sale hacia el público
+#               desde la punta derecha; las luces del brazo miran hacia adentro;
+#   · aro:      círculo de diámetro «barra» colgado; «mirar» = afuera o adentro (al centro);
+#   · semiaro:  medio círculo con la curva hacia el público;
+#   · techo:    escenario de truss: 4 patas y un cuadro arriba de «barra» × «brazo» (fondo) con
+#               techo de lona; las posiciones van por el costado izquierdo, el frente y el derecho.
+TIPOS_SOPORTE = ("tripode", "torre", "portico", "truss", "truss_l", "aro", "semiaro", "techo")
+TIPOS_TRUSS = ("truss", "truss_l", "aro", "semiaro", "techo")     # las de arriba, nuevas
+MIRAR = ("afuera", "adentro")
 # Tarimas que no son rectángulos (pedido 2026-12-18): «trapecio» = más angosta adelante (proscenio)
 FORMAS_TARIMA = ("rectangular", "redonda", "semicirculo", "hexagonal", "octogonal", "trapecio")
+
+
+def punto_montaje(soporte: dict, posicion: int) -> tuple:
+    """Dónde va la posición 1…N en coordenadas de la estructura (sin su giro): (x, z, giro),
+    con «giro» = hacia dónde mira la luz ahí (grados, 0 = al público, + = a la derecha).
+    Para las estructuras rectas z y giro son 0 y x es el desplazamiento sobre la barra."""
+    tipo = soporte.get("tipo", "tripode")
+    n = max(1, int(soporte.get("posiciones", 1)))
+    barra = float(soporte.get("barra", 0) or 0)
+    if tipo == "torre":
+        return 0.0, 0.0, 0.0
+    if tipo in ("aro", "semiaro"):
+        r = barra / 2
+        if tipo == "aro":
+            # repartidas en toda la vuelta: empiezan atrás y siguen por la izquierda, el frente y la derecha
+            ang = math.pi + 2 * math.pi * (posicion - 0.5) / n
+        else:
+            ang = -math.pi / 2 + math.pi * (posicion - 0.5) / n     # de la punta izquierda a la derecha por adelante
+        x, z = r * math.sin(ang), r * math.cos(ang)
+        giro = math.degrees(ang) + (180 if soporte.get("mirar") == "adentro" else 0)
+        giro = (giro + 540) % 360 - 180
+        return round(x, 3), round(z, 3), round(giro, 1)
+    if tipo in ("truss_l", "techo"):
+        brazo = float(soporte.get("brazo", 0) or 0)
+        # recorrido: techo = costado izq. (de atrás al frente) + frente + costado der. (del frente a atrás);
+        #            L = tramo principal (izq. → der.) + brazo (de la punta derecha hacia el público)
+        tramos = ([((-barra / 2, -brazo / 2), (-barra / 2, brazo / 2), 90.0),
+                   ((-barra / 2, brazo / 2), (barra / 2, brazo / 2), 0.0),
+                   ((barra / 2, brazo / 2), (barra / 2, -brazo / 2), -90.0)] if tipo == "techo" else
+                  [((-barra / 2, 0.0), (barra / 2, 0.0), 0.0),
+                   ((barra / 2, 0.0), (barra / 2, brazo), -90.0)])
+        largos = [math.dist(a, b) for a, b, _ in tramos]
+        total = sum(largos)
+        if total <= 0:
+            return 0.0, 0.0, 0.0
+        d = total * (posicion - 0.5) / n
+        for i, ((a, b, giro), largo) in enumerate(zip(tramos, largos)):
+            if d <= largo or i == len(tramos) - 1:
+                f = min(1.0, d / largo) if largo else 0.0
+                return round(a[0] + (b[0] - a[0]) * f, 3), round(a[1] + (b[1] - a[1]) * f, 3), giro
+            d -= largo
+    if n == 1 or barra <= 0:
+        return 0.0, 0.0, 0.0
+    return round(-barra / 2 + barra * (posicion - 0.5) / n, 3), 0.0, 0.0
 
 
 def desplazamiento(soporte: dict, posicion: int) -> float:
     """Metros desde el centro de la barra para la posición 1…N (repartidas parejo).
     En una torre todas las posiciones están sobre el mismo eje (0)."""
-    if soporte.get("tipo") == "torre":
-        return 0.0
-    n = max(1, int(soporte.get("posiciones", 1)))
-    barra = float(soporte.get("barra", 0))
-    if n == 1 or barra <= 0:
-        return 0.0
-    return round(-barra / 2 + barra * (posicion - 0.5) / n, 3)
+    return punto_montaje(soporte, posicion)[0]
 
 
 def altura_montaje(soporte: dict, posicion: int) -> float:
@@ -72,6 +122,19 @@ def posicion_mas_cercana(soporte: dict, metros: float) -> int:
     return min(range(1, n + 1), key=lambda p: abs(desplazamiento(soporte, p) - metros))
 
 LIMITES = {"ancho": (2, 60), "fondo": (2, 60), "alto": (2, 20)}
+# largo máximo de la barra por tipo (aros: diámetro); el resto, 6 m como el trípode
+MAX_BARRA = {"portico": 12, "truss": 20, "truss_l": 20, "aro": 12, "semiaro": 12, "techo": 16}
+
+# Objetos del salón (pedido 2026-12-18): sólo decorativos, para que el 3D se parezca al lugar.
+# No llevan luces ni salen por DMX (la pista y la pantalla se animan solas en el 3D).
+#   medidas: «ancho»/«fondo»/«alto» en metros (0 = la medida típica de cada uno);
+#   «altura» = a cuánto del piso va (pantalla, line array colgado);
+#   «patron» = cómo cambia la pista (salida = el color que están dando las luces);
+#   «cantidad» = personas en un grupo de público.
+TIPOS_OBJETO = ("cabina_dj", "line_array", "sub", "pantalla_led", "pista", "escalera",
+                "persona", "musico", "publico", "mesa")
+PATRONES_PISTA = ("salida", "ola", "ajedrez", "arcoiris")
+MAX_OBJETOS = 120
 TILT_BASE = 100     # grados desde la vertical hacia el público (pedido 2026-12-17: que no apunten al techo)
 
 
@@ -116,6 +179,34 @@ def _validar_tarima(t: dict, i: int, ancho: float, fondo: float) -> dict:
     }
 
 
+def _validar_objeto(o: dict, i: int, ancho: float, fondo: float, alto: float) -> dict:
+    tipo = o.get("tipo")
+    if tipo not in TIPOS_OBJETO:
+        raise EscenarioInvalido(f"Objeto {i + 1}: tipo desconocido «{tipo}»")
+    nombre = str(o.get("nombre") or f"Objeto {i + 1}")[:40]
+    limpio = {
+        "id": str(o.get("id") or f"objeto{i + 1}").strip()[:30],
+        "tipo": tipo,
+        "nombre": nombre,
+        "x": _numero(o.get("x", 0), -ancho / 2, ancho / 2, f"{nombre}, posición x"),
+        "z": _numero(o.get("z", 0), -fondo / 2, fondo / 2, f"{nombre}, posición z"),
+        "giro": _numero(o.get("giro", 0), -180, 180, f"{nombre}, giro"),
+        "escala": _numero(o.get("escala", 1), 0.3, 3, f"{nombre}, escala"),
+        "ancho": _numero(o.get("ancho", 0), 0, ancho, f"{nombre}, ancho"),
+        "fondo": _numero(o.get("fondo", 0), 0, fondo, f"{nombre}, fondo"),
+        "alto": _numero(o.get("alto", 0), 0, alto, f"{nombre}, alto"),
+        "altura": _numero(o.get("altura", 0), 0, alto, f"{nombre}, altura"),
+    }
+    if tipo == "pista":
+        patron = o.get("patron", "salida")
+        if patron not in PATRONES_PISTA:
+            raise EscenarioInvalido(f"{nombre}: patrón desconocido «{patron}»")
+        limpio["patron"] = patron
+    if tipo == "publico":
+        limpio["cantidad"] = int(_numero(o.get("cantidad", 20), 1, 300, f"{nombre}, cantidad"))
+    return limpio
+
+
 def validar(esc: dict) -> dict:
     """Devuelve una copia limpia del escenario o explica qué está mal."""
     lugar = esc.get("lugar", {})
@@ -152,17 +243,43 @@ def validar(esc: dict) -> dict:
         tipo = s.get("tipo", "tripode")
         if tipo not in TIPOS_SOPORTE:
             raise EscenarioInvalido(f"{nombre}: tipo de estructura desconocido «{tipo}»")
-        por_defecto = 4 if tipo == "torre" else (6 if float(s.get("barra", 0) or 0) > 0 else 1)
-        soportes.append({
+        por_defecto = 4 if tipo == "torre" else (8 if tipo in TIPOS_TRUSS else
+                                                 6 if float(s.get("barra", 0) or 0) > 0 else 1)
+        soporte = {
             "id": sid, "nombre": nombre, "tipo": tipo,
             "x": _numero(s.get("x"), -ancho / 2, ancho / 2, f"{nombre}, posición x"),
             "z": _numero(s.get("z"), -fondo / 2, fondo / 2, f"{nombre}, posición z"),
             "altura": _numero(s.get("altura"), 0.3, alto, f"{nombre}, altura"),
-            "barra": _numero(s.get("barra", 0), 0, 12 if tipo == "portico" else 6, f"{nombre}, barra"),
-            "posiciones": int(_numero(s.get("posiciones", por_defecto), 1, 16, f"{nombre}, posiciones")),
+            "barra": _numero(s.get("barra", 0), 1 if tipo in TIPOS_TRUSS else 0, MAX_BARRA.get(tipo, 6),
+                             f"{nombre}, {'diámetro' if tipo in ('aro', 'semiaro') else 'largo'}"),
+            "posiciones": int(_numero(s.get("posiciones", por_defecto), 1, 24 if tipo in TIPOS_TRUSS else 16,
+                                      f"{nombre}, posiciones")),
             "giro": _numero(s.get("giro", 0), -180, 180, f"{nombre}, giro"),
-        })
+        }
+        if tipo in ("truss_l", "techo"):
+            soporte["brazo"] = _numero(s.get("brazo", 3 if tipo == "techo" else 2), 1, 12,
+                                       f"{nombre}, {'fondo' if tipo == 'techo' else 'brazo'}")
+        if tipo in ("aro", "semiaro"):
+            mirar = s.get("mirar", "afuera")
+            if mirar not in MIRAR:
+                raise EscenarioInvalido(f"{nombre}: las luces miran «afuera» o «adentro»")
+            soporte["mirar"] = mirar
+        if tipo == "truss":
+            soporte["patas"] = bool(s.get("patas", False))
+        soportes.append(soporte)
     limpio["soportes"] = soportes
+    crudos = esc.get("objetos") or []
+    if len(crudos) > MAX_OBJETOS:
+        raise EscenarioInvalido(f"Objetos: como mucho {MAX_OBJETOS}")
+    objetos = []
+    usados = ids | ids_tarima                      # se eligen por id junto con estructuras y módulos
+    for i, o in enumerate(crudos):
+        objeto = _validar_objeto(o, i, ancho, fondo, alto)
+        if not objeto["id"] or objeto["id"] in usados:
+            raise EscenarioInvalido(f"{objeto['nombre']}: identificador repetido")
+        usados.add(objeto["id"])
+        objetos.append(objeto)
+    limpio["objetos"] = objetos
     por_id = {s["id"]: s for s in soportes}
     montajes, ocupados = {}, {}
     for numero, m in esc.get("montajes", {}).items():
@@ -192,6 +309,10 @@ def validar(esc: dict) -> dict:
             "lado": lado,
             "desplazamiento": desplazamiento(soporte, pos),      # derivado, para el 3D y el orden
             "altura": altura_montaje(soporte, pos),              # derivado: torres = por nivel
+            # derivados de las estructuras que no son rectas (L, aros, techo): hacia el público
+            # sobre la estructura y hacia dónde mira la luz en esa posición
+            "desplazamiento_z": punto_montaje(soporte, pos)[1],
+            "giro_posicion": punto_montaje(soporte, pos)[2],
             "giro": _numero(m.get("giro", 0), -180, 180, f"Equipo {numero}, giro"),
             "inclinacion": _numero(m.get("inclinacion", 0), -90, 90, f"Equipo {numero}, inclinación"),
             # Cabezas móviles: hacia dónde apuntan en reposo (grados desde la vertical,
@@ -228,6 +349,15 @@ def escenografias_base() -> dict:
              "barra": 1.2, "posiciones": 4},
             {"id": "t-der", "nombre": "Trípode derecho", "tipo": "tripode", "x": 2.8, "z": -0.8, "altura": 2.0,
              "barra": 1.2, "posiciones": 4}]},
+        # estructuras nuevas (2026-12-18)
+        "Escenario de truss con techo": {"lugar": lugar, "tarima": tarima, "humo": 45, "soportes": [
+            {"id": "techo", "nombre": "Techo de truss", "tipo": "techo", "x": 0, "z": -3.4, "altura": 3.4,
+             "barra": 6.4, "brazo": 3.4, "posiciones": 10}]},
+        "Aro sobre la pista": {"lugar": lugar, "tarima": tarima, "humo": 50, "soportes": [
+            {"id": "aro", "nombre": "Aro de truss", "tipo": "aro", "x": 0, "z": 1.0, "altura": 3.6,
+             "barra": 4.0, "posiciones": 8, "mirar": "adentro"},
+            {"id": "truss", "nombre": "Truss del escenario", "tipo": "truss", "x": 0, "z": -2.6, "altura": 3.2,
+             "barra": 6.0, "posiciones": 6, "patas": True}]},
     }
 
 
@@ -235,6 +365,8 @@ def aplicar_escenografia(actual: dict, base: dict) -> dict:
     """Cambia lugar y estructuras por los de la escenografía y reubica las luces en lugares
     libres (manteniendo giro, inclinación e inversiones de cada una)."""
     nuevo = {**deepcopy(base), "montajes": {}}
+    if "objetos" not in base:                   # las de fábrica no traen objetos: quedan los del salón
+        nuevo["objetos"] = deepcopy(actual.get("objetos", []))
     if "montajes" in base:                      # escenografía guardada con sus luces
         nuevo["montajes"] = deepcopy(base["montajes"])
         return validar(nuevo)
