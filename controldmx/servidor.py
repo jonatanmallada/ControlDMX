@@ -22,6 +22,7 @@ from .escenario import (EscenarioInvalido, aplicar_escenografia, escenografias_b
                         validar as validar_escenario)
 import xml.etree.ElementTree as ET
 
+from .apuntar import apuntar
 from .ejecutores import Ejecutores, info as info_ejecutores
 from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
@@ -118,8 +119,24 @@ class Consola:
     def prog_poner(self, numeros, atributo: str, valor: float, celda: str = "*") -> None:
         for e in self._equipos(numeros):
             if any(c["atributo"] == atributo for c in e["canales"]):
-                self.programador.setdefault(e["numero"], {})[f"{atributo}|{celda}"] = int(round(valor))
+                valores = self.programador.setdefault(e["numero"], {})
+                if celda == "*":                   # para toda la luz: borra lo puesto por celda (p. ej. «Un solo punto»)
+                    for clave in [k for k in valores if k.startswith(f"{atributo}|")]:
+                        del valores[clave]
+                valores[f"{atributo}|{celda}"] = int(round(valor))
         self._calcular_programador()
+
+    def prog_apuntar(self, numeros, x: float, y: float, z: float) -> list:
+        """«Un solo punto»: pan/tilt de las cabezas elegidas hacia (x, y, z). Devuelve avisos."""
+        r = apuntar(self._resumen, self.show.get("escenario") or {}, numeros, (float(x), float(y), float(z)))
+        for n, v in r["valores"].items():
+            valores = self.programador.setdefault(n, {})
+            for atributo in ("posicion.pan", "posicion.tilt", "posicion.pan_fino", "posicion.tilt_fino"):
+                for clave in [k for k in valores if k.startswith(f"{atributo}|")]:
+                    del valores[clave]
+            valores.update(v)
+        self._calcular_programador()
+        return r["avisos"]
 
     def prog_color(self, numeros, r: int, g: int, b: int) -> None:
         """Color para las luces elegidas. Con canal blanco, la parte blanca va al LED blanco.
@@ -661,9 +678,13 @@ class Consola:
             self.guardar_show()
             await self.difundir({"tipo": "midi", "midi": self.show["midi"]})
             return
-        elif tipo in ("prog_poner", "prog_color", "prog_limpiar"):
+        elif tipo in ("prog_poner", "prog_color", "prog_limpiar", "prog_apuntar"):
             try:
-                if tipo == "prog_poner":
+                if tipo == "prog_apuntar":
+                    avisos = self.prog_apuntar(mensaje["numeros"], mensaje["x"], mensaje["y"], mensaje["z"])
+                    if avisos:
+                        await origen.send_str(json.dumps({"tipo": "error", "texto": " · ".join(avisos)}))
+                elif tipo == "prog_poner":
                     self.prog_poner(mensaje["numeros"], str(mensaje["atributo"]), float(mensaje["valor"]),
                                     str(mensaje.get("celda", "*")))
                 elif tipo == "prog_color":

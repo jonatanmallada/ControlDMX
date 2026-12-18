@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from .pixeles import es_por_pixel, pintar_escena
 from .protocolo import CANALES
 
 # ------------------------------------------------------------------ paletas
@@ -872,6 +873,8 @@ class Reproductor:
             a = aspecto(escena, t, k, total, self.bpm, self.velocidad, golpe=golpe)
             invertir = e["perfil"].endswith("doble-cabeza-laser")       # su canal 4: 0 = rápido
             escribir_equipo(u, e, a, invertir, montajes.get(str(e["numero"])))
+            if es_por_pixel(e):                 # barras / matrix: olas y cometas por píxel
+                pintar_escena(u, e, a, escena.colores, escena.energia, t, golpe, k, montajes.get(str(e["numero"])))
         return u
 
     def calcular(self) -> Optional[bytes]:

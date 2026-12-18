@@ -846,6 +846,67 @@ function armarDobleCara(g, e, m) {
   };
 }
 
+/**
+ * Barra LED o matrix por píxel: cada celda «Píxel N» es un LED con su haz y su color
+ * (píxel 1 a la izquierda vista desde el público; en la matrix, por filas desde arriba).
+ * La disposición sale de fisico.pixeles {columnas, filas}. Un solo foco con el color
+ * promedio ilumina el piso (un foco por píxel sería muy pesado para la placa de video).
+ */
+function armarBarra(g, e) {
+  const numero = (c) => Number((/(\d+)\s*$/.exec(c) || [0, 0])[1]);
+  const celdas = [...new Set(e.canales.map((c) => c.celda).filter((c) => /^p[ií]xel\s*\d+$/i.test(c || "")))]
+    .sort((a, b) => numero(a) - numero(b));
+  if (!celdas.length) celdas.push("");                 // barra sin píxeles: una sola luz
+  const disp = e.fisico.pixeles || {};
+  let columnas = disp.columnas || 0, filas = disp.filas || 0;
+  if (columnas < 1 || filas < 1 || columnas * filas < celdas.length) { columnas = celdas.length; filas = 1; }
+  const largo = e.fisico.largo_m || (filas > 1 ? 0.32 : 1.0);
+  const alto = e.fisico.alto_m || (filas > 1 ? largo * filas / columnas : 0.05);
+  const pasoX = largo / columnas, pasoY = alto / filas;
+  g.position.y = alto / 2 + 0.03;
+  g.add(caja(largo + 0.03, alto + 0.03, 0.06));
+  const apertura = e.fisico.apertura_grados || 25;
+  const pixeles = celdas.map((celda, i) => {
+    const col = i % columnas, fila = Math.floor(i / columnas);
+    const x = -largo / 2 + pasoX * (col + 0.5), y = alto / 2 - pasoY * (fila + 0.5);
+    const led = new THREE.Mesh(new THREE.PlaneGeometry(pasoX * 0.8, pasoY * 0.8), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    led.position.set(x, y, 0.031);
+    g.add(led);
+    const boca = new THREE.Group(); boca.position.set(x, y, 0.032); g.add(boca);
+    const haz = new Haz(boca, apertura, false);
+    haz.lente.visible = false;                          // el LED ya se ve
+    return { celda, led, haz };
+  });
+  const foco = new THREE.SpotLight(0xffffff, 0, 0, Math.min(1.2, THREE.MathUtils.degToRad(apertura / 2) * 1.2), 0.4, 0);
+  foco.position.set(0, 0, 0.04); foco.target.position.set(0, 0, 1);
+  g.add(foco, foco.target);
+  const suma = new THREE.Color();
+  return (t) => {
+    const dimGeneral = leer(e, "intensidad");
+    const estro = leer(e, "obturador");
+    const corte = estro && estro.tipo === "estrobo" && !parpadeo(t, hzEstrobo(estro, 1 + (estro.v - estro.desde) / 12));
+    suma.setRGB(0, 0, 0);
+    let brillo = 0;
+    for (const p of pixeles) {
+      const r = leer(e, "color.rojo", p.celda), v = leer(e, "color.verde", p.celda), a = leer(e, "color.azul", p.celda);
+      const w = leer(e, "color.blanco", p.celda), dim = leer(e, "intensidad", p.celda) || dimGeneral;
+      const blanco = w ? w.n * 0.9 : 0;
+      const color = new THREE.Color((r ? r.n : 0) + blanco, (v ? v.n : 0) + blanco, (a ? a.n : 0) + blanco);
+      const nivel = corte ? 0 : (dim ? dim.n : 1);
+      const pico = Math.max(color.r, color.g, color.b);
+      const tono = pico > 0 ? color.multiplyScalar(1 / pico) : color;
+      const n = nivel * Math.min(1, pico);
+      p.haz.poner(tono, n * 0.7);                        // muchos haces juntos: un poco más tenues
+      p.led.material.color.copy(tono).multiplyScalar(Math.min(1, n * 1.6));
+      suma.add(tono.clone().multiplyScalar(n));
+      brillo += n;
+    }
+    const m = Math.max(suma.r, suma.g, suma.b);
+    foco.color.copy(m > 0 ? suma.multiplyScalar(1 / m) : suma);
+    foco.intensity = brillo / pixeles.length * 30;
+  };
+}
+
 /** Equipo sin perfil (canales reservados): sólo el cuerpo, sin luz. */
 function armarSinPerfil(g) {
   const base = caja(0.26, 0.12, 0.22); base.position.y = 0.06; g.add(base);
@@ -883,6 +944,7 @@ function armarEquipo(e, k, soportes) {
   else if (e.tipo === "laser") { cuerpo.position.y = 0.06; cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarLaserFijo(cuerpo, e); }
   else if (e.tipo === "cabeza_movil" && e.fisico.forma === "doble_cara") actualizar = armarDobleCara(cuerpo, e, m);
   else if (e.tipo === "cabeza_movil") actualizar = armarDobleCabeza(cuerpo, e, m);
+  else if (e.tipo === "barra") { cuerpo.rotation.x = THREE.MathUtils.degToRad(m.inclinacion); actualizar = armarBarra(cuerpo, e); }
   else actualizar = armarSinPerfil(cuerpo);
   mundo.add(g);
   const rotulo = document.createElement("div");
@@ -1256,9 +1318,59 @@ function punteroA(ev) {
   rayo.setFromCamera(raton, camara);
 }
 
+// «Un solo punto»: tocar el piso o la tarima apunta ahí todas las cabezas elegidas (la cuenta
+// la hace el servidor con la posición real de cada luz: controldmx\apuntar.py).
+let apuntando = false, tocadoEn = null, marcaPunto = null;
+
+function modoPunto(si) {
+  apuntando = si;
+  $("un-punto").classList.toggle("activo", si);
+  if (renderer) renderer.domElement.style.cursor = si ? "crosshair" : "";
+  C.avisar(si ? "Un solo punto: tocá el piso o la tarima donde querés que apunten las cabezas elegidas (Esc para salir)" : "");
+  if (!si && marcaPunto) marcaPunto.visible = false;
+}
+
+/** Las cabezas móviles elegidas en el programador (montadas); sin ninguna elegida, todas. */
+function cabezasParaApuntar() {
+  const sel = C.programador?.seleccion() || [];
+  const cabezas = patch.filter((e) => e.perfil && e.tipo === "cabeza_movil" && esc.montajes[String(e.numero)]);
+  const elegidas = cabezas.filter((e) => sel.includes(e.numero));
+  return { numeros: (elegidas.length ? elegidas : cabezas).map((e) => e.numero), todas: !elegidas.length };
+}
+
+function apuntarA(ev) {
+  punteroA(ev);
+  const p = new THREE.Vector3();
+  const toque = rayo.intersectObjects(tarimasObj, true)[0];
+  if (toque) p.copy(toque.point);
+  else if (!rayo.ray.intersectPlane(pisoPlano, p)) return;
+  const { numeros, todas } = cabezasParaApuntar();
+  if (!numeros.length) { C.avisar("No hay cabezas móviles montadas en el escenario"); return; }
+  C.enviar({ tipo: "prog_apuntar", numeros, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, z: Math.round(p.z * 1000) / 1000 });
+  if (!marcaPunto) {
+    marcaPunto = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.18, 32), new THREE.MeshBasicMaterial({ color: 0xff3d7f, side: THREE.DoubleSide, depthTest: false }));
+    marcaPunto.rotation.x = -Math.PI / 2;
+    marcaPunto.renderOrder = 5;
+    escena.add(marcaPunto);
+  }
+  marcaPunto.position.set(p.x, p.y + 0.01, p.z);
+  marcaPunto.visible = true;
+  C.avisar(`${todas ? "Todas las cabezas" : `${numeros.length === 1 ? "La cabeza elegida" : `Las ${numeros.length} cabezas elegidas`}`} al punto x ${p.x.toFixed(2)} · z ${p.z.toFixed(2)} m (altura ${p.y.toFixed(2)} m)`);
+}
+
+$("un-punto").onclick = () => modoPunto(!apuntando);
+document.addEventListener("keydown", (ev) => { if (apuntando && ev.key === "Escape") modoPunto(false); });
+
 function activarArrastre() {
   const lienzo = renderer.domElement;
+  // con «Un solo punto»: un toque (sin arrastrar) apunta; arrastrar sigue girando la cámara
+  lienzo.addEventListener("pointerup", (ev) => {
+    if (!apuntando || !tocadoEn) return;
+    if (Math.hypot(ev.clientX - tocadoEn.x, ev.clientY - tocadoEn.y) < 6) apuntarA(ev);
+    tocadoEn = null;
+  });
   lienzo.addEventListener("pointerdown", (ev) => {
+    if (apuntando) { tocadoEn = { x: ev.clientX, y: ev.clientY }; return; }
     if (document.body.classList.contains("solo-3d")) return;
     punteroA(ev);
     // tocar una luz la elige para el programador (con Shift/Ctrl se suman varias)
@@ -1301,7 +1413,7 @@ function activarArrastre() {
   lienzo.addEventListener("pointermove", (ev) => {
     punteroA(ev);
     if (!arrastrando) {
-      lienzo.style.cursor = rayo.intersectObjects(manijas, false).length ? "alias"
+      lienzo.style.cursor = apuntando ? "crosshair" : rayo.intersectObjects(manijas, false).length ? "alias"
         : rayo.intersectObjects(tripodes, true).length ? "grab"
         : (elegido && rayo.intersectObjects(tarimasObj.filter((g) => g.userData.soporte === elegido), true).length) ? "grab" : "";
       return;
