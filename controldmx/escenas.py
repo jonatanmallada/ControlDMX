@@ -27,7 +27,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from .protocolo import CANALES
+from .protocolo import CANALES, CANALES_TOTALES
 
 # ------------------------------------------------------------------ paletas
 
@@ -523,9 +523,10 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
     tiene_dimmer = any(c["atributo"] == "intensidad" for c in equipo["canales"])
     r, g, b = a.color
     blanco = min(r, g, b)
+    inicio = equipo.get("inicio", equipo["direccion"])       # canal global (universo 1 = dirección)
     for i, c in enumerate(equipo["canales"]):
-        dmx = equipo["direccion"] + i
-        if dmx > CANALES:
+        dmx = inicio + i
+        if dmx > len(universo):
             break
         canal = {**c, "rangos": equipo["rangos"][i] if i < len(equipo["rangos"]) else []}
         atr, celda = c["atributo"], c.get("celda", "")
@@ -630,7 +631,8 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
 @dataclass
 class EscenaPropia:
     """Escena armada por el usuario grabando pasos (pedido 2026-12-18).
-    Cada paso guarda los 512 canales, cuánto dura y cuánto tarda en fundirse desde el anterior."""
+    Cada paso guarda los canales (512 por universo usado), cuánto dura y cuánto tarda en
+    fundirse desde el anterior."""
     nombre: str
     pasos: list = field(default_factory=list)   # [{"valores": [512], "duracion": s, "fundido": s}]
     energia: str = "Mis escenas"
@@ -661,7 +663,7 @@ class EscenaPropia:
                 actual = p["valores"]
                 fundido = min(max(0.0, p.get("fundido", 0.0)), d)
                 if fundido > 0 and x < fundido and len(self.pasos) > 1:
-                    previo = self.pasos[i - 1]["valores"]
+                    previo, actual = _igualar(self.pasos[i - 1]["valores"], actual)
                     f = _suave(x / fundido)
                     return bytes(round(a + (b - a) * f) for a, b in zip(previo, actual))
                 return bytes(actual)
@@ -672,9 +674,20 @@ class EscenaPropia:
         return {"nombre": self.nombre, "pasos": self.pasos}
 
 
+def _igualar(a, b) -> tuple:
+    """Dos listas de canales del mismo largo (la más corta se completa con ceros)."""
+    largo = max(len(a), len(b))
+    return (bytes(a) + bytes(largo - len(a)), bytes(b) + bytes(largo - len(b)))
+
+
 def limpiar_paso(paso: dict) -> dict:
-    valores = [max(0, min(255, int(v))) for v in list(paso.get("valores", []))[:CANALES]]
-    valores += [0] * (CANALES - len(valores))
+    """Valores de 512 en 512 (un universo entero); los universos de más que estén en 0
+    no se guardan, así un show de un universo sigue guardando 512."""
+    valores = [max(0, min(255, int(v))) for v in list(paso.get("valores", []))[:CANALES_TOTALES]]
+    largo = max(CANALES, -(-len(valores) // CANALES) * CANALES)
+    valores += [0] * (largo - len(valores))
+    while len(valores) > CANALES and not any(valores[-CANALES:]):
+        del valores[-CANALES:]
     return {"valores": valores,
             "duracion": max(0.1, min(600.0, float(paso.get("duracion", 2.0)))),
             "fundido": max(0.0, min(60.0, float(paso.get("fundido", 0.0))))}
@@ -890,7 +903,8 @@ class Reproductor:
         if isinstance(escena, EscenaPropia):
             valores = escena.universo(self._reloj() - self._activada_en)
             return bytearray(valores) if valores is not None else bytearray(CANALES)
-        u = bytearray(CANALES)
+        # 512 por universo, hasta el último universo con equipos
+        u = bytearray(max([CANALES] + [-(-e.get("fin", 0) // CANALES) * CANALES for e in equipos]))
         montajes = self._montajes() or {}
         # las máquinas de humo no son luces: las maneja el botón de humo
         con_perfil = [e for e in equipos if e["perfil"] and e.get("tipo") != "humo"]
@@ -920,7 +934,7 @@ class Reproductor:
                     self._anterior = None
             return bytes(nueva) if nueva is not None else None
         vieja = self._universo(anterior, t, equipos) or bytearray(CANALES)
-        nueva = nueva or bytearray(CANALES)
+        vieja, nueva = _igualar(vieja, nueva or bytearray(CANALES))
         return bytes(round(a + (b - a) * f) for a, b in zip(vieja, nueva))
 
     def estado(self) -> dict:

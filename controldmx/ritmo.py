@@ -276,7 +276,7 @@ class AlRitmo:
                 continue
             rangos = e.get("rangos") or []
             for i, c in enumerate(e["canales"]):
-                dmx = e["direccion"] + i
+                dmx = e.get("inicio", e["direccion"]) + i
                 if dmx > len(universo):
                     break
                 atr = c["atributo"]

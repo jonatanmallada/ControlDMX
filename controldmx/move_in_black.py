@@ -31,7 +31,7 @@ LUZ_SIN_DIMMER = ("color.rojo", "color.verde", "color.azul", "color.blanco", "co
 
 
 def _indices(e: dict, atributos) -> list:
-    return [e["direccion"] - 1 + i for i, c in enumerate(e["canales"]) if c["atributo"] in atributos]
+    return [e.get("inicio", e["direccion"]) - 1 + i for i, c in enumerate(e["canales"]) if c["atributo"] in atributos]
 
 
 def ficha(e: dict) -> Optional[dict]:
@@ -45,7 +45,7 @@ def ficha(e: dict) -> Optional[dict]:
     if not luz:
         return None
     todos = e.get("rangos") or []
-    rangos = {e["direccion"] - 1 + i: (todos[i] if i < len(todos) else [])
+    rangos = {e.get("inicio", e["direccion"]) - 1 + i: (todos[i] if i < len(todos) else [])
               for i, c in enumerate(e["canales"]) if c["atributo"] in RUEDAS}
     return {"numero": e["numero"], "luz": luz, "ruedas": _indices(e, RUEDAS),
             "posicion": _indices(e, POSICION), "movimiento": _indices(e, MOVIMIENTO), "rangos": rangos}

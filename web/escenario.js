@@ -32,7 +32,8 @@ function leer(e, atributo, celda = "") {
   let i = e.canales.findIndex((c) => c.atributo === atributo && c.celda === celda);
   if (i < 0) i = e.canales.findIndex((c) => c.atributo === atributo && c.celda === "");
   if (i < 0) return null;
-  const v = C.estado.salida[e.direccion - 1 + i] || 0;
+  // «inicio» = canal global (universo 2 empieza en 513); la salida en pantalla trae todos los universos
+  const v = C.estado.salida[(e.inicio ?? e.direccion) - 1 + i] || 0;
   const r = (e.rangos[i] || []).find((x) => x.desde <= v && v <= x.hasta);
   return { v, n: v / 255, tipo: r ? r.tipo : "", nombre: r ? r.nombre : "",
            desde: r ? r.desde : 0, hasta: r ? r.hasta : 255, hz: r && r.hz ? r.hz : null };
@@ -1430,7 +1431,7 @@ function recibirEstado(m) {
   // los canales, tramos (con su velocidad medida) y medidas del tipo de luz también cuentan:
   // si se edita el tipo en Biblioteca, el 3D se rearma
   const nueva = JSON.stringify([m.escenario, m.escenografias,
-    m.patch.map((e) => [e.numero, e.nombre, e.direccion, e.perfil, e.modo, e.canales, e.rangos, e.fisico])]);
+    m.patch.map((e) => [e.numero, e.nombre, e.direccion, e.universo, e.perfil, e.modo, e.canales, e.rangos, e.fisico])]);
   if (nueva === firma) return;
   firma = nueva;
   esc = structuredClone(m.escenario);

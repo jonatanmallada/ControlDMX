@@ -32,17 +32,28 @@ window.addEventListener("dmx-versiones", (ev) => {
 
 const historial = [];           // paquetes por segundo de los últimos 2 minutos
 let ultimaInterfaz = null;
+let monUniverso = 1;            // universo que se mira (la grilla es de 512)
+
+function elegirUniversoMonitor(u) {
+  monUniverso = u;
+  pintarGrilla();
+  pintarValores(C.estado.salida);
+}
 
 function pintarGrilla() {
   const patch = C.estado.patch || [];
-  const dueño = (c) => patch.find((e) => e.direccion <= c && c <= e.ultimo);
+  const base = (monUniverso - 1) * 512;
+  // canal global (universo 2 empieza en 513): «inicio»/«fin» los manda el servidor
+  const dueño = (g) => patch.find((e) => (e.inicio ?? e.direccion) <= g && g <= (e.fin ?? e.ultimo));
+  C.pintarUniversos($("universo-monitor"), monUniverso, elegirUniversoMonitor);
   let html = "";
   for (let c = 1; c <= 512; c++) {
-    const e = dueño(c);
+    const e = dueño(base + c);
     const k = e ? patch.indexOf(e) : -1;
     const canal = e && e.canales[c - e.direccion];
-    const titulo = e ? `${c} · ${e.nombre} · ${canal ? canal.nombre : "reservado"}` : `${c} · libre`;
-    html += `<button class="mon-celda ${e ? "ocupada" : ""}" data-c="${c}" style="${e ? `--c:${COLORES_EQ[k % COLORES_EQ.length]}` : ""}" title="${esc(titulo)}"><i>${c}</i><b></b></button>`;
+    const r = C.rotulo(c, monUniverso);
+    const titulo = e ? `${r} · ${e.nombre} · ${canal ? canal.nombre : "reservado"}` : `${r} · libre`;
+    html += `<button class="mon-celda ${e ? "ocupada" : ""}" data-c="${base + c}" style="${e ? `--c:${COLORES_EQ[k % COLORES_EQ.length]}` : ""}" title="${esc(titulo)}"><i>${c}</i><b></b></button>`;
   }
   $("mon-grilla").innerHTML = html;
   // referencias: qué luz es cada color y sus canales
@@ -52,9 +63,9 @@ function pintarGrilla() {
     refs.id = "mon-referencias"; refs.className = "mon-referencias";
     $("mon-grilla").before(refs);
   }
-  refs.innerHTML = patch.filter((e) => e.perfil).map((e, k) =>
+  refs.innerHTML = patch.filter((e) => e.perfil && (e.universo || 1) === monUniverso).map((e, k) =>
     `<span style="--c:${COLORES_EQ[patch.indexOf(e) % COLORES_EQ.length]}"><i></i>${esc(e.nombre)}
-     <small>${e.direccion}–${e.ultimo}</small></span>`).join("") +
+     <small>${C.rotulo(e.direccion, e.universo || 1)}–${e.ultimo}</small></span>`).join("") +
     `<span class="mon-ayuda">Tocá un canal para probarlo en Canales</span>`;
   $("mon-grilla").querySelectorAll(".mon-celda").forEach((b) => b.onclick = () => {
     // probar un canal: ir a Canales en el banco de ese canal
@@ -65,8 +76,9 @@ function pintarGrilla() {
 function pintarValores(valores) {
   const celdas = $("mon-grilla").children;
   if (celdas.length !== 512) return;
+  const base = (monUniverso - 1) * 512;
   for (let i = 0; i < 512; i++) {
-    const v = valores[i] || 0;
+    const v = valores[base + i] || 0;
     const b = celdas[i].lastChild;
     if (b.textContent !== String(v)) {
       b.textContent = v ? v : "";
@@ -83,6 +95,9 @@ function pintarEnlace(s) {
     [s.conectada ? "Sí" : "No", "conectada"], [`${Math.round(s.tramas_s)}/${s.tasa_actual ?? s.tasa}`, "paquetes por s"],
     [s.cortes ?? 0, "cortes"], [s.atorones ?? 0, "atorones"], [s.tramas_enviadas ?? 0, "enviados"],
   ].map(([v, t]) => `<div class="total"><b>${esc(v)}</b><span>${t}</span></div>`).join("");
+  // Art-Net / sACN por universo (se configuran en Conexión)
+  $("mon-red").innerHTML = (s.extra || []).map((x) =>
+    `<span>Universo <b>${esc(x.universo_consola ?? 1)}</b> → ${esc(x.nombre)} · ${x.error ? `<b>${esc(x.error)}</b>` : `${esc(x.tramas_enviadas ?? 0)} enviados`}</span>`).join("");
 }
 
 function pintarGrafico() {
@@ -143,7 +158,7 @@ setInterval(() => {                         // una muestra por segundo para el g
   if (C.estado.vista === "monitor") pintarGrafico();
 }, 1000);
 
-window.addEventListener("dmx-salida", (ev) => pintarValores(ev.detail.valores));
+window.addEventListener("dmx-salida", () => pintarValores(C.estado.salida));       // todos los universos
 window.addEventListener("dmx-interfaz", (ev) => {
   ultimaInterfaz = ev.detail;
   if (C.estado.vista === "monitor") pintarEnlace(ev.detail);

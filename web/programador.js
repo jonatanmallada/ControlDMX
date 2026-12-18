@@ -65,7 +65,7 @@ function valorActual(e, atributo, celda = "") {
   const v = prog[`${atributo}|${celda || "*"}`] ?? prog[`${atributo}|*`];
   if (v !== undefined) return v;
   const i = e.canales.findIndex((c) => c.atributo === atributo && (!celda || c.celda === celda));
-  return i >= 0 ? (C.estado.salida[e.direccion - 1 + i] || 0) : 0;
+  return i >= 0 ? (C.estado.salida[(e.inicio ?? e.direccion) - 1 + i] || 0) : 0;
 }
 
 /** Luces elegidas que tienen pan (las que el espejo afecta). */

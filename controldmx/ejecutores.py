@@ -21,6 +21,7 @@ from typing import Callable, Optional
 
 from .escenas import _a_dmx_grados, _hsl, _rango, _rgb, azar
 from .grupos import ordenar, partir
+from .protocolo import CANALES_TOTALES
 
 CANTIDAD = 8
 TIPOS = ("vacio", "accion", "look", "escena", "efecto")
@@ -122,7 +123,7 @@ def _limpiar_datos(tipo: str, datos: dict) -> dict:
         return {"accion": datos["accion"], "color": str(datos.get("color", "#ff0000"))[:7]}
     if tipo == "look":
         return {"canales": {str(int(k)): max(0, min(255, int(v))) for k, v in dict(datos.get("canales", {})).items()
-                            if 1 <= int(k) <= 512}}
+                            if 1 <= int(k) <= CANALES_TOTALES}}
     if tipo == "escena":
         return {"nombre": str(datos.get("nombre", ""))[:40]}
     if tipo == "efecto":
@@ -154,6 +155,11 @@ def _limpiar_datos(tipo: str, datos: dict) -> dict:
                 "colores": [str(c)[:7] for c in datos.get("colores", [])][:2],
                 "preset": str(datos.get("preset", ""))[:40]}
     return {}
+
+
+def _inicio(equipo: dict) -> int:
+    """Canal global de inicio del equipo (en el universo 1 es su dirección)."""
+    return equipo.get("inicio", equipo["direccion"])
 
 
 class Ejecutores:
@@ -247,6 +253,8 @@ class Ejecutores:
             objetivo = self._objetivo(e, equipos, montajes, golpe, universo)
             f = e.nivel / 255
             for canal, v in objetivo.items():
+                if not 1 <= canal <= len(universo):
+                    continue
                 base = universo[canal - 1]
                 universo[canal - 1] = max(0, min(255, round(base + (v - base) * f)))
 
@@ -267,7 +275,7 @@ class Ejecutores:
             tiene_blanco = any(c["atributo"] == "color.blanco" for c in x["canales"])
             for i, c in enumerate(x["canales"]):
                 canal = {**c, "rangos": x["rangos"][i] if i < len(x["rangos"]) else []}
-                atr, celda, dmx = c["atributo"], c.get("celda", ""), x["direccion"] + i
+                atr, celda, dmx = c["atributo"], c.get("celda", ""), _inicio(x) + i
                 v = None
                 if accion == "apagon":
                     if atr == "intensidad" or atr.startswith("color.") and atr not in ("color.macro", "color.rueda"):
@@ -346,7 +354,7 @@ class Ejecutores:
                 vueltas = golpe / ciclo + capa.get("desfase", 0) + fase_luz
                 w = forma(capa["forma"], vueltas, semilla=vueltas * 2 + k * 13)
                 for i, c in enumerate(x["canales"]):
-                    dmx = x["direccion"] + i
+                    dmx = _inicio(x) + i
                     a = c["atributo"]
                     if atr == "intensidad" and a == "intensidad":
                         objetivo[dmx] = round(255 * (1 - tamano + tamano * w))
@@ -369,7 +377,7 @@ class Ejecutores:
                 if atr == "intensidad" and not any(c["atributo"] == "intensidad" for c in x["canales"]):
                     for i, c in enumerate(x["canales"]):
                         if c["atributo"] in ("color.rojo", "color.verde", "color.azul", "color.blanco"):
-                            dmx = x["direccion"] + i
+                            dmx = _inicio(x) + i
                             objetivo[dmx] = round(universo[dmx - 1] * (1 - tamano + tamano * w))
         return objetivo
 

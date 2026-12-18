@@ -39,11 +39,24 @@ Interfaces USB con microcontrolador propio que hablan el protocolo **Enttec DMX 
 | **Eurolite USB-DMX512 PRO** (interfaz y cable) | Versión **PRO** |
 | Otras «USB DMX Pro compatible Enttec» | Preguntar al vendedor si usa el protocolo Enttec Pro |
 
-### Por red: Art-Net (sin probar con un nodo real)
+### Por red: Art-Net y sACN (sin probar con un nodo real)
 
-Cualquier nodo **Art-Net** (Enttec ODE, DMXking eDMX y similares). Se activa al abrir la consola
-con `consola.py --artnet IP_DEL_NODO` (o `2.255.255.255` para todos) y `--artnet-universo N`.
-Se manda además de la salida elegida.
+Cualquier nodo **Art-Net** o **sACN (E1.31)** (Enttec ODE, DMXking eDMX y similares). Se elige
+por universo en la ventana **Conexión** (ver «Varios universos»). Para Art-Net también sigue
+andando `consola.py --artnet IP_DEL_NODO --artnet-universo N` (sólo esa vez, universo 1).
+
+### Varios universos (hasta 8 × 512 canales)
+
+- Cada luz del **Patch** tiene universo y dirección. Se escribe `17` (universo 1) o `2.17`
+  (universo 2, canal 17). Los shows viejos quedan todos en el universo 1, sin tocar nada.
+- **Canales**, **Monitor** y el mapa del **Patch** tienen un selector de universo (los que tienen
+  luces se marcan).
+- En **Conexión › Universos** se elige qué sale por cada uno: la interfaz principal
+  (Bluetooth/USB, un solo universo) lleva siempre el universo 1; **Art-Net** (IP y universo de red,
+  desde 0) y/o **sACN** (IP vacía = multicast 239.255.x.x, universo 1–63999 y prioridad 0–200)
+  pueden ir en cualquiera. Se guarda en `config.json` (`universos` y `sacn_cid`, el identificador
+  fijo de esta instalación ante los nodos sACN).
+- Escenas, efectos, ejecutores, programador, flash, gran master, apagón y el 3D funcionan en todos.
 
 ### No funcionan
 
@@ -51,10 +64,9 @@ Se manda además de la salida elegida.
 |---|---|
 | **Enttec Open DMX USB** y cables USB-DMX «baratos» sin microcontrolador (FTDI directo) | Necesitan que la PC genere la señal DMX con tiempos exactos; no están soportadas |
 | **Eurolite USB-DMX512** sin «PRO», **uDMX**, **DMX4ALL** | Otros protocolos, no soportados |
-| **sACN / E1.31** | No soportado (usar Art-Net) |
 | Interfaces que sólo funcionan con su propia app o software | Protocolo cerrado |
 
-¿Tenés otra interfaz? Si usa el protocolo Enttec Pro o Art-Net debería andar; si no, se puede
+¿Tenés otra interfaz? Si usa el protocolo Enttec Pro, Art-Net o sACN debería andar; si no, se puede
 sumar una salida nueva en `controldmx/salidas.py`.
 
 ### Controladores MIDI (para manejar la consola, no son salida DMX)

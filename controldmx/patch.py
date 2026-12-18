@@ -5,6 +5,10 @@ El patch es parte del show (shows\\*.json). Cada equipo tiene un número, un nom
 el perfil de la biblioteca, el modo y la dirección de inicio. Los equipos
 «reservados» ocupan canales pero todavía no tienen perfil (por ejemplo, una luz
 de la que falta la tabla de canales).
+
+Hasta 8 universos: cada equipo tiene universo (1..8, por defecto 1) y dirección (1..512).
+En pantalla se escribe «universo.dirección» (2.1 = universo 2, canal 1). Los shows viejos
+(sin «universo») quedan todos en el universo 1, igual que antes.
 """
 
 import json
@@ -15,7 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from .biblioteca import Modo, Perfil
-from .protocolo import CANALES
+from .protocolo import CANALES, UNIVERSOS, canal_global
 
 RUTA_SHOWS = Path(__file__).resolve().parent.parent / "shows"
 
@@ -33,6 +37,17 @@ class Equipo:
     direccion: int                  # canal DMX de inicio (1..512)
     reservado_canales: int = 0      # sólo para equipos sin perfil
     nota: str = ""
+    universo: int = 1               # 1..8
+
+    @property
+    def inicio(self) -> int:
+        """Canal global de inicio (1..4096): en el universo 1 es la dirección."""
+        return canal_global(self.universo, self.direccion)
+
+    @property
+    def rotulo(self) -> str:
+        """«1» … «512» en el universo 1; «2.1» (universo.dirección) en los demás."""
+        return str(self.direccion) if self.universo == 1 else f"{self.universo}.{self.direccion}"
 
     def cantidad(self, perfiles: dict) -> int:
         if not self.perfil:
@@ -65,21 +80,35 @@ class Patch:
                 return e
         raise KeyError(f"no hay equipo número {numero}")
 
-    def dueño_de(self, canal: int) -> Optional[Equipo]:
+    def dueño_de(self, canal: int, universo: int = 1) -> Optional[Equipo]:
+        """Equipo que ocupa el canal (dirección 1..512) del universo."""
         for e in self.equipos:
-            if e.direccion <= canal <= e.ultimo_canal(self.perfiles):
+            if e.universo == universo and e.direccion <= canal <= e.ultimo_canal(self.perfiles):
                 return e
         return None
 
-    def libre_desde(self, cantidad: int, desde: int = 1) -> Optional[int]:
+    def libre_desde(self, cantidad: int, desde: int = 1, universo: int = 1) -> Optional[int]:
         """Primera dirección a partir de «desde» con «cantidad» canales libres seguidos."""
         inicio = desde
         while inicio + cantidad - 1 <= CANALES:
-            ocupado = next((c for c in range(inicio, inicio + cantidad) if self.dueño_de(c)), None)
+            ocupado = next((c for c in range(inicio, inicio + cantidad) if self.dueño_de(c, universo)), None)
             if ocupado is None:
                 return inicio
-            inicio = self.dueño_de(ocupado).ultimo_canal(self.perfiles) + 1
+            inicio = self.dueño_de(ocupado, universo).ultimo_canal(self.perfiles) + 1
         return None
+
+    def lugar_libre(self, cantidad: int, universo: Optional[int] = None) -> Optional[tuple]:
+        """(universo, dirección) libre: en el universo pedido o, si no se pide, en el
+        primero que tenga lugar (1, 2, …)."""
+        for u in ([universo] if universo else range(1, UNIVERSOS + 1)):
+            d = self.libre_desde(cantidad, universo=u)
+            if d is not None:
+                return u, d
+        return None
+
+    def universos_usados(self) -> int:
+        """Hasta qué universo hay equipos (1 si no hay ninguno)."""
+        return max((e.universo for e in self.equipos), default=1)
 
     # ------------------------------------------------------------- cambios
 
@@ -93,23 +122,27 @@ class Patch:
                 raise PatchInvalido(f"«{nuevo.nombre}»: {exc.args[0]}") from exc
         elif nuevo.reservado_canales < 1:
             raise PatchInvalido(f"«{nuevo.nombre}»: sin perfil hay que indicar cuántos canales reservar")
+        if not isinstance(nuevo.universo, int) or not 1 <= nuevo.universo <= UNIVERSOS:
+            raise PatchInvalido(f"«{nuevo.nombre}»: el universo va de 1 a {UNIVERSOS} (llegó {nuevo.universo})")
         ultimo = nuevo.ultimo_canal(self.perfiles)
+        pre = "" if nuevo.universo == 1 else f"universo {nuevo.universo}, "
         if not (1 <= nuevo.direccion and ultimo <= CANALES):
-            raise PatchInvalido(f"«{nuevo.nombre}»: ocupa {nuevo.direccion}–{ultimo}, fuera de 1–{CANALES}")
+            raise PatchInvalido(f"«{nuevo.nombre}»: ocupa {pre}{nuevo.direccion}–{ultimo}, fuera de 1–{CANALES}")
         for e in self.equipos:
             if e is ignorar:
                 continue
             if e.numero == nuevo.numero:
                 raise PatchInvalido(f"el número {nuevo.numero} ya lo tiene «{e.nombre}»")
-            if nuevo.direccion <= e.ultimo_canal(self.perfiles) and e.direccion <= ultimo:
+            if (e.universo == nuevo.universo and nuevo.direccion <= e.ultimo_canal(self.perfiles)
+                    and e.direccion <= ultimo):
                 raise PatchInvalido(
-                    f"«{nuevo.nombre}» ({nuevo.direccion}–{ultimo}) se pisa con «{e.nombre}» "
+                    f"«{nuevo.nombre}» ({pre}{nuevo.direccion}–{ultimo}) se pisa con «{e.nombre}» "
                     f"({e.direccion}–{e.ultimo_canal(self.perfiles)})")
 
     def agregar(self, equipo: Equipo) -> Equipo:
         self._validar(equipo)
         self.equipos.append(equipo)
-        self.equipos.sort(key=lambda e: e.direccion)
+        self.equipos.sort(key=lambda e: e.inicio)
         return equipo
 
     def cambiar(self, numero: int, **cambios) -> Equipo:
@@ -117,7 +150,7 @@ class Patch:
         nuevo = Equipo(**{**asdict(actual), **cambios})
         self._validar(nuevo, ignorar=actual)
         self.equipos[self.equipos.index(actual)] = nuevo
-        self.equipos.sort(key=lambda e: e.direccion)
+        self.equipos.sort(key=lambda e: e.inicio)
         return nuevo
 
     def quitar(self, numero: int) -> None:
@@ -132,6 +165,10 @@ class Patch:
             filas.append({
                 **asdict(e),
                 "ultimo": e.ultimo_canal(self.perfiles),
+                # canal global (1..4096) de inicio y de fin: con esto se lee la salida
+                "inicio": e.inicio,
+                "fin": e.inicio + e.cantidad(self.perfiles) - 1,
+                "rotulo": e.rotulo,
                 "cantidad": e.cantidad(self.perfiles),
                 "tipo": p.tipo if p else "reservado",
                 "modelo": f"{p.fabricante} {p.modelo}".replace("Genérico ", "") if p else "Sin perfil",
@@ -149,11 +186,12 @@ class Patch:
     # ------------------------------------------------------------- archivo
 
     def a_dict(self) -> list[dict]:
-        return [asdict(e) for e in self.equipos]
+        # «universo» sólo se escribe si no es 1: los shows de un solo universo quedan igual
+        return [{k: v for k, v in asdict(e).items() if k != "universo" or v != 1} for e in self.equipos]
 
     @classmethod
     def desde_dict(cls, perfiles: dict, datos: list[dict]) -> "Patch":
-        return cls(perfiles, [Equipo(**d) for d in datos])
+        return cls(perfiles, [Equipo(**{**d, "universo": int(d.get("universo", 1))}) for d in datos])
 
 
 def guardar_json(ruta: Path, datos) -> None:

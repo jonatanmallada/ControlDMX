@@ -115,7 +115,7 @@ class Humo:
             return
         for e in maquinas(self._equipos()):
             for i, c in enumerate(e["canales"]):
-                dmx = e["direccion"] + i
+                dmx = e.get("inicio", e["direccion"]) + i
                 if dmx > len(universo):
                     break
                 if c["atributo"] == "humo.salida" and sale:

@@ -2,8 +2,12 @@
 {
 const TASAS = [5, 8, 10, 15];
 
+// Varios universos: «faders» y «salida» van en orden de canal global (los primeros 512 son
+// el universo 1; el canal d del universo u está en (u-1)*512 + d). «universo» es el que se
+// mira en Canales; «universoPatch», el del mapa del Patch.
 const estado = {
-  canales: 512, faders: new Array(512).fill(0), salida: new Array(512).fill(0),
+  canales: 512, universos: 8, faders: new Array(512 * 8).fill(0), salida: new Array(512).fill(0),
+  universo: Number(localStorage.getItem("universo")) || 1, universoPatch: 1,
   pagina: 0, porPagina: 24, granMaster: 255, blackout: false, prueba: false,
   unidad: localStorage.getItem("unidad") || "pct",
   vista: location.hash === "#solo-3d" ? "escenario"
@@ -14,7 +18,50 @@ const estado = {
 const COLORES = ["#4cc3ff", "#ff3d7f", "#8be06a", "#b48cff", "#ffb04a", "#36d6c3", "#ff6b4a", "#e3e36a"];
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const colorDe = (e) => COLORES[estado.patch.indexOf(e) % COLORES.length];
-const dueñoDe = (canal) => estado.patch.find((e) => e.direccion <= canal && canal <= e.ultimo);
+/** Canal global (1..4096) del canal «n» (1..512) del universo «u». */
+const canalGlobal = (n, u = estado.universo) => (u - 1) * 512 + n;
+const inicioDe = (e) => e.inicio ?? e.direccion;
+const finDe = (e) => e.fin ?? e.ultimo;
+/** Equipo que ocupa el canal global. */
+const dueñoDe = (g) => estado.patch.find((e) => inicioDe(e) <= g && g <= finDe(e));
+/** «17» en el universo 1, «2.17» en los otros (como se escribe en el Patch). */
+const rotulo = (n, u) => (u > 1 ? `${u}.${n}` : String(n));
+/** Lee «2.17» (universo 2, dirección 17) o «17» (universo «u»). null si no se entiende. */
+function leerDireccion(texto, u = 1) {
+  const t = String(texto).trim().replace(",", ".");
+  const m = /^(?:(\d+)\.)?(\d+)$/.exec(t);
+  if (!m) return null;
+  const universo = m[1] ? Number(m[1]) : u, direccion = Number(m[2]);
+  if (universo < 1 || universo > estado.universos || direccion < 1 || direccion > 512) return null;
+  return { universo, direccion };
+}
+/** Salida en vivo: el universo 1 en «valores» y los otros (los que tienen algo) en «universos». */
+function unirSalida(m) {
+  const otros = m.universos || {};
+  const hasta = Math.max(1, ...Object.keys(otros).map(Number));
+  if (hasta === 1) return m.valores;
+  const s = new Array(hasta * 512).fill(0);
+  m.valores.forEach((v, i) => { s[i] = v; });
+  for (const [u, vals] of Object.entries(otros)) {
+    const base = (Number(u) - 1) * 512;
+    vals.forEach((v, i) => { s[base + i] = v; });
+  }
+  return s;
+}
+/** Selector de universo (botones 1…8) reutilizado en Canales, Patch y Monitor. Los
+ *  universos con luces se marcan; se muestran hasta uno más que el último usado. */
+function pintarUniversos(el, actual, elegir) {
+  if (!el) return;
+  const usados = new Set(estado.patch.map((e) => e.universo || 1));
+  const hasta = Math.min(estado.universos, Math.max(actual, ...usados) + 1);
+  const html = `<span class="rotulo">Universo</span>` + Array.from({ length: hasta }, (_, k) =>
+    `<button data-u="${k + 1}" class="${k + 1 === actual ? "activo" : ""} ${usados.has(k + 1) ? "con-valor" : ""}"
+      title="Universo ${k + 1}${usados.has(k + 1) ? " (con luces)" : ""}">${k + 1}</button>`).join("");
+  if (el.dataset.html === html) return;
+  el.dataset.html = html;
+  el.innerHTML = html;
+  el.querySelectorAll("[data-u]").forEach((b) => b.onclick = () => elegir(Number(b.dataset.u)));
+}
 const $ = (id) => document.getElementById(id);
 let ws = null;
 
@@ -37,7 +84,8 @@ function enviar(m) {
 
 function recibir(m) {
   if (m.tipo === "estado") {
-    Object.assign(estado, { canales: m.canales, faders: m.faders, granMaster: m.gran_master,
+    Object.assign(estado, { canales: m.canales, universos: m.universos || 1, granMaster: m.gran_master,
+                            faders: m.faders.concat(new Array(Math.max(0, 512 * (m.universos || 1) - m.faders.length)).fill(0)),
                             blackout: m.blackout, prueba: m.prueba, patch: m.patch, show: m.show,
                             biblioteca: m.biblioteca || [], atributos: m.atributos || [], tipos: m.tipos || [],
                             programador: m.programador || {}, paletas: m.paletas || [],
@@ -53,11 +101,11 @@ function recibir(m) {
     window.dispatchEvent(new CustomEvent("dmx-estado", { detail: m }));
     if (m.escenas) window.dispatchEvent(new CustomEvent("dmx-escenas", { detail: m.escenas }));
   } else if (m.tipo === "canal") {
-    estado.faders[m.canal - 1] = m.valor;
-    pintarCanal(m.canal);
-    pintarPaginas();
+    const u = m.universo || 1;
+    estado.faders[canalGlobal(m.canal, u) - 1] = m.valor;
+    if (u === estado.universo) { pintarCanal(m.canal); pintarPaginas(); }
   } else if (m.tipo === "salida") {
-    estado.salida = m.valores;
+    estado.salida = unirSalida(m);
     if (estado.vista === "canales") pintarSalidas();
     if (estado.vista === "monitor") window.dispatchEvent(new CustomEvent("dmx-salida", { detail: m }));
     // el estado del enlace se junta siempre (el gráfico del Monitor guarda 2 minutos)
@@ -182,25 +230,26 @@ function armarBanco() {
   ).join("");
   [...cont.children].forEach((tira, i) => {
     crearFader(tira.querySelector(".fader"),
-      () => estado.faders[canalDeTira(i) - 1] || 0,
+      () => estado.faders[canalGlobal(canalDeTira(i)) - 1] || 0,
       (v) => {
-        const n = canalDeTira(i);
+        const n = canalDeTira(i), u = estado.universo;
         if (n > estado.canales) return;
-        estado.faders[n - 1] = v;
+        estado.faders[canalGlobal(n, u) - 1] = v;
         pintarCanal(n);
-        enviarPronto("c" + n, { tipo: "canal", canal: n, valor: v });
+        enviarPronto(`c${u}.${n}`, { tipo: "canal", canal: n, universo: u, valor: v });
       });
     const flash = tira.querySelector(".flash");
     const soltar = () => {
       if (!flash.classList.contains("activo")) return;
       flash.classList.remove("activo");
-      enviar({ tipo: "flash", canal: Number(flash.dataset.canal), activo: false });
+      enviar({ tipo: "flash", canal: Number(flash.dataset.canal), universo: Number(flash.dataset.universo), activo: false });
     };
     flash.addEventListener("pointerdown", (e) => {
       flash.setPointerCapture(e.pointerId);
       flash.dataset.canal = canalDeTira(i);
+      flash.dataset.universo = estado.universo;
       flash.classList.add("activo");
-      enviar({ tipo: "flash", canal: canalDeTira(i), activo: true });
+      enviar({ tipo: "flash", canal: canalDeTira(i), universo: estado.universo, activo: true });
     });
     flash.addEventListener("pointerup", soltar);
     flash.addEventListener("pointercancel", soltar);
@@ -224,27 +273,36 @@ function irAPagina(p) {
 }
 
 function pintarPaginas() {
-  const pp = estado.porPagina;
+  const pp = estado.porPagina, base = canalGlobal(0);
   [...$("paginas").children].forEach((b, p) => {
     b.classList.toggle("activo", p === estado.pagina);
-    b.classList.toggle("con-valor", estado.faders.slice(p * pp, (p + 1) * pp).some((v) => v > 0));
+    b.classList.toggle("con-valor", estado.faders.slice(base + p * pp, base + Math.min(estado.canales, (p + 1) * pp)).some((v) => v > 0));
   });
   const desde = estado.pagina * pp + 1;
-  $("rango").textContent = `${desde}–${Math.min(estado.canales, desde + pp - 1)}`;
+  $("rango").textContent = `${estado.universo > 1 ? `U${estado.universo} · ` : ""}${desde}–${Math.min(estado.canales, desde + pp - 1)}`;
+  pintarUniversos($("universo-canales"), estado.universo, elegirUniverso);
+}
+
+/** Canales: pasar a otro universo (se queda en el mismo banco). */
+function elegirUniverso(u) {
+  estado.universo = u;
+  localStorage.setItem("universo", u);
+  pintarTodo();
 }
 
 function pintarCanal(n) {
   const i = n - 1 - estado.pagina * estado.porPagina;
   if (i < 0 || i >= estado.porPagina) return;
   const tira = $("faders").children[i];
-  const v = estado.faders[n - 1];
+  const g = canalGlobal(n);
+  const v = estado.faders[g - 1] || 0;
   pintarFader(tira.querySelector(".fader"), v);
   const lectura = tira.querySelector(".lectura");
   lectura.textContent = texto(v);
   lectura.classList.toggle("encendida", v > 0);
   // canales por tramos (programa, estrobo, modo…): mostrar qué hace el tramo actual
-  const e = dueñoDe(n);
-  const rangos = e && e.rangos ? e.rangos[n - e.direccion] : null;
+  const e = dueñoDe(g);
+  const rangos = e && e.rangos ? e.rangos[g - inicioDe(e)] : null;
   const funcion = tira.querySelector(".funcion");
   const r = rangos && rangos.length ? rangos.find((x) => x.desde <= v && v <= x.hasta) : null;
   funcion.textContent = r ? r.nombre : "";
@@ -255,7 +313,7 @@ function pintarSalidas() {
   const tiras = $("faders").children;
   for (let i = 0; i < estado.porPagina; i++) {
     const n = canalDeTira(i) - 1;
-    const v = n < estado.canales ? estado.salida[n] : 0;
+    const v = n < estado.canales ? (estado.salida[canalGlobal(n)] || 0) : 0;
     tiras[i].querySelector(".salida").style.setProperty("--s", v / 255);
     tiras[i].classList.toggle("salida-viva", v > 0);
   }
@@ -267,10 +325,10 @@ function pintarTodo() {
     const n = canalDeTira(i);
     tiras[i].style.visibility = n <= estado.canales ? "visible" : "hidden";
     tiras[i].querySelector(".nombre").textContent = n;
-    const e = dueñoDe(n);
+    const e = dueñoDe(canalGlobal(n));
     const rotulo = tiras[i].querySelector(".equipo-rotulo");
     if (e) {
-      const canal = e.canales[n - e.direccion];
+      const canal = e.canales[canalGlobal(n) - inicioDe(e)];
       rotulo.innerHTML = `<b>${esc(e.nombre)}</b>${esc(canal ? canal.nombre : "Reservado")}`;
       tiras[i].title = `${e.nombre} — ${canal ? canal.nombre : "canal reservado"}`;
       tiras[i].style.setProperty("--c", colorDe(e));
@@ -316,24 +374,30 @@ const NOMBRE_TIPO = { par: "PAR LED", laser: "Láser", cabeza_movil: "Cabeza mó
 
 function pintarPatch() {
   $("show-nombre").textContent = estado.show || "Sin título";
+  // el mapa muestra un universo por vez (se elige arriba del mapa)
+  const up = estado.universoPatch;
+  const delUniverso = estado.patch.filter((e) => (e.universo || 1) === up);
   const usados = estado.patch.reduce((s, e) => s + e.cantidad, 0);
+  const usadosAca = delUniverso.reduce((s, e) => s + e.cantidad, 0);
   $("patch-totales").innerHTML =
     `<div class="total"><b>${estado.patch.length}</b><span>equipos</span></div>` +
     `<div class="total"><b>${usados}</b><span>canales usados</span></div>` +
-    `<div class="total"><b>${estado.canales - usados}</b><span>libres</span></div>`;
+    `<div class="total"><b>${estado.canales - usadosAca}</b><span>libres${estado.universos > 1 ? ` en el universo ${up}` : ""}</span></div>`;
+  pintarUniversos($("universo-patch"), up, (u) => { estado.universoPatch = u; pintarPatch(); });
 
   // mapa: filas de 32 canales hasta pasar el último usado
-  const ultimo = Math.max(0, ...estado.patch.map((e) => e.ultimo));
+  const ultimo = Math.max(0, ...delUniverso.map((e) => e.ultimo));
   const hasta = Math.min(estado.canales, Math.max(96, Math.ceil((ultimo + 16) / 32) * 32));
   const mapa = $("mapa");
   mapa.style.gridTemplateColumns = "repeat(32, minmax(0, 1fr))";
   let html = "";
   for (let c = 1; c <= hasta; c++) {
-    const e = dueñoDe(c);
-    if (!e) { html += `<div class="celda-mapa" title="Canal ${c} libre">${c}</div>`; continue; }
+    const e = dueñoDe(canalGlobal(c, up));
+    const r = rotulo(c, up);
+    if (!e) { html += `<div class="celda-mapa" title="Canal ${r} libre">${c}</div>`; continue; }
     const clases = ["celda-mapa", "ocupada", c === e.direccion ? "inicio" : "", e.perfil ? "" : "reservada"].join(" ");
     const canal = e.canales[c - e.direccion];
-    html += `<div class="${clases}" style="--c:${colorDe(e)}" title="${esc(`${c} · ${e.nombre} · ${canal ? canal.nombre : "reservado"}`)}">${c === e.direccion ? e.numero : ""}</div>`;
+    html += `<div class="${clases}" style="--c:${colorDe(e)}" title="${esc(`${r} · ${e.nombre} · ${canal ? canal.nombre : "reservado"}`)}">${c === e.direccion ? e.numero : ""}</div>`;
   }
   mapa.innerHTML = html;
 
@@ -350,13 +414,14 @@ function pintarPatch() {
         <div class="ficha-numero">${e.numero}</div>
         <div class="ficha-titulo"><h2>${esc(e.nombre)}</h2>
           <div>${esc(e.modelo)} · ${esc(NOMBRE_TIPO[e.tipo] || e.tipo)}${e.modo ? " · " + esc(e.modo) : ""}</div></div>
-        <div class="ficha-rango"><b>${e.direccion}–${e.ultimo}</b><span>${e.cantidad} canales</span></div>
+        <div class="ficha-rango"><b>${rotulo(e.direccion, e.universo || 1)}–${e.ultimo}</b><span>${e.cantidad} canales${(e.universo || 1) > 1 ? ` · universo ${e.universo}` : ""}</span></div>
       </div>
       ${e.nota ? `<div class="en-la-luz"><span class="rotulo">En la luz</span>${esc(e.nota)}</div>` : ""}
       <div class="direccion">
-        <span class="rotulo">Dirección</span>
+        <span class="rotulo" title="«17» = canal 17 del universo 1 · «2.17» = canal 17 del universo 2">Dirección</span>
         <button class="tecla" data-paso="-1" aria-label="Bajar dirección">−</button>
-        <input type="number" min="1" max="${estado.canales}" value="${e.direccion}" aria-label="Dirección DMX de ${esc(e.nombre)}">
+        <input type="text" inputmode="decimal" value="${rotulo(e.direccion, e.universo || 1)}" data-universo="${e.universo || 1}"
+          title="«17» o «2.17» (universo.dirección)" aria-label="Dirección DMX de ${esc(e.nombre)} (universo.dirección)">
         <button class="tecla" data-paso="1" aria-label="Subir dirección">+</button>
         <button class="tecla aplicar">Aplicar</button>
       </div>
@@ -371,11 +436,17 @@ function pintarPatch() {
 
   $("fichas").querySelectorAll(".ficha").forEach((f) => {
     const input = f.querySelector("input");
+    const actual = () => leerDireccion(input.value, Number(input.dataset.universo));
     f.querySelectorAll("[data-paso]").forEach((b) => b.onclick = () => {
-      input.value = Math.max(1, Math.min(estado.canales, Number(input.value) + Number(b.dataset.paso)));
+      const d = actual();
+      if (!d) return;
+      input.value = rotulo(Math.max(1, Math.min(estado.canales, d.direccion + Number(b.dataset.paso))), d.universo);
     });
-    f.querySelector(".aplicar").onclick = () =>
-      enviar({ tipo: "patch_cambiar", numero: Number(f.dataset.numero), direccion: Number(input.value) });
+    f.querySelector(".aplicar").onclick = () => {
+      const d = actual();
+      if (!d) { avisar(`«${input.value}» no es una dirección: escribí 17 o 2.17 (universo.dirección)`); return; }
+      enviar({ tipo: "patch_cambiar", numero: Number(f.dataset.numero), direccion: d.direccion, universo: d.universo });
+    };
     const mapear = f.querySelector(".mapear");
     if (mapear) mapear.onclick = () =>
       window.dispatchEvent(new CustomEvent("dmx-mapear", { detail: Number(mapear.dataset.numero) }));
@@ -412,9 +483,13 @@ function pintarModosNuevaLuz() {
 $("nueva-perfil").addEventListener("change", pintarModosNuevaLuz);
 $("agregar-luz").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const direccion = Number($("nueva-direccion").value) || null;
+  // vacío = la primera libre (del universo elegido en el mapa); «17» o «2.17»
+  const escrito = $("nueva-direccion").value.trim();
+  const d = escrito ? leerDireccion(escrito, estado.universoPatch) : null;
+  if (escrito && !d) { avisar(`«${escrito}» no es una dirección: escribí 17 o 2.17 (universo.dirección)`); return; }
   enviar({ tipo: "patch_agregar", perfil: $("nueva-perfil").value, modo: $("nueva-modo").value,
-           nombre: $("nueva-nombre").value, direccion });
+           nombre: $("nueva-nombre").value, direccion: d ? d.direccion : null,
+           universo: d ? d.universo : estado.universoPatch });
   $("nueva-nombre").value = ""; $("nueva-direccion").value = "";
 });
 
@@ -443,11 +518,14 @@ window.addEventListener("popstate", () => {
 });
 
 // Para el escenario 3D (módulo aparte): estado, envío y avisos.
-window.ControlDMX = { estado, enviar, avisar, mostrarVista };
-// desde el Monitor: abrir Canales en el banco del canal tocado
+window.ControlDMX = { estado, enviar, avisar, mostrarVista, pintarUniversos, rotulo };
+// desde el Monitor: abrir Canales en el banco del canal tocado (canal global: trae el universo)
 window.addEventListener("dmx-ir-canal", (ev) => {
+  const g = Number(ev.detail);
+  estado.universo = Math.floor((g - 1) / 512) + 1;
+  localStorage.setItem("universo", estado.universo);
   mostrarVista("canales");
-  irAPagina(Math.floor((ev.detail - 1) / estado.porPagina));
+  irAPagina(Math.floor(((g - 1) % 512) / estado.porPagina));
 });
 if (location.hash === "#solo-3d") document.body.classList.add("solo-3d");
 

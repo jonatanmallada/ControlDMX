@@ -98,13 +98,14 @@
       </div>
       <div class="patch-totales" id="patch-totales"></div>
     </div>
+    <div class="universos-sel segmentos" id="universo-patch" aria-label="Universo del mapa"></div>
     <div class="mapa" id="mapa" aria-label="Mapa de canales DMX"></div>
     <form class="agregar-luz" id="agregar-luz">
       <h3>Agregar luz</h3>
       <label class="campo">Tipo de luz<select id="nueva-perfil"></select></label>
       <label class="campo">Modo<select id="nueva-modo"></select></label>
       <label class="campo">Nombre<input id="nueva-nombre" placeholder="Ej.: PAR 3" maxlength="40"></label>
-      <label class="campo">Dirección (vacío = la primera libre)<input id="nueva-direccion" type="number" min="1" max="512"></label>
+      <label class="campo" title="«17» = canal 17 del universo del mapa · «2.17» = canal 17 del universo 2">Dirección (vacío = la primera libre; 2.1 = universo 2)<input id="nueva-direccion" type="text" inputmode="decimal" placeholder="Ej.: 17 o 2.1"></label>
       <button class="tecla" type="submit">+ Agregar</button>
     </form>
     <div class="fichas" id="fichas"></div>
@@ -122,7 +123,9 @@
       <div><div class="rotulo">Salida DMX en vivo</div><h2 id="mon-salida">—</h2></div>
       <div class="patch-totales" id="mon-totales"></div>
     </div>
+    <div class="mon-red" id="mon-red"></div>
     <canvas id="mon-grafico" height="70" aria-label="Paquetes por segundo de los últimos dos minutos"></canvas>
+    <div class="universos-sel segmentos" id="universo-monitor" aria-label="Universo del monitor"></div>
     <div class="mon-grilla" id="mon-grilla"></div>
     <p class="ayuda">Tocá un canal para probarlo: se abre en Canales con su fader.</p>
   </section>
@@ -244,6 +247,7 @@
         <div class="paginas" id="paginas"></div>
         <button class="tecla chica" id="siguiente" aria-label="Banco siguiente">›</button>
       </div>
+      <div class="universos-sel segmentos" id="universo-canales" aria-label="Universo"></div>
       <div class="unidades segmentos" id="unidades">
         <button data-u="pct">%</button><button data-u="dmx">DMX</button>
       </div>

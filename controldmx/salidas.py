@@ -6,6 +6,8 @@ Salidas DMX intercambiables.
 - SalidaEnttecPro: interfaz USB-DMX por cable con protocolo Enttec DMX USB Pro
   (la recomendada para eventos: no depende de la radio).
 - SalidaNula: no manda nada (para programar mirando sólo el 3D).
+- SalidaArtNet / SalidaSacn: un universo por la red (Art-Net o sACN E1.31); se pueden
+  sumar a la principal con SalidaMultiple, una por cada universo de la consola.
 """
 
 import logging
@@ -16,7 +18,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Callable, Optional
 
-from .protocolo import CANALES, SALUDO_CONECTAR, SALUDO_DESCONECTAR, armar_trama
+from .protocolo import CANALES, UNIVERSOS, SALUDO_CONECTAR, SALUDO_DESCONECTAR, armar_trama
 
 # Registro del enlace (conexiones, cortes, atorones) en registros\enlace.log
 registro = logging.getLogger("controldmx.enlace")
@@ -346,6 +348,124 @@ class SalidaArtNet(Salida):
                 "tasa": self.tasa, "error": self.error, "tramas_enviadas": self.tramas_enviadas}
 
 
+class SalidaSacn(Salida):
+    """sACN (ANSI E1.31, «Streaming ACN»): DMX por la red, UDP 5568. Por defecto va por
+    multicast a 239.255.{alto}.{bajo} del universo (lo escuchan todos los nodos de ese
+    universo); con una IP va sólo a ese nodo (unicast). Como Art-Net, manda al cambiar y
+    una vez por segundo aunque no cambie (los nodos sueltan la fuente a los 2,5 s).
+
+    Paquete de datos (638 bytes con 512 canales), todo en orden de red (big-endian):
+      Capa raíz (0–37):     tamaño del preámbulo 0x0010 · postámbulo 0x0000 ·
+                            «ASC-E1.17\\0\\0\\0» · banderas+largo (0x7000 | 622) ·
+                            vector 0x00000004 (VECTOR_ROOT_E131_DATA) · CID (16 bytes, UUID)
+      Capa de trama (38–114): banderas+largo (0x7000 | 600) · vector 0x00000002
+                            (VECTOR_E131_DATA_PACKET) · nombre de origen (64 bytes UTF-8,
+                            terminado en 0) · prioridad (0–200, 100 por defecto) ·
+                            dirección de sincronización (0 = sin sincronizar) · secuencia ·
+                            opciones (bit 6 = fin de la transmisión) · universo (1–63999)
+      Capa DMP (115–637):   banderas+largo (0x7000 | 523) · vector 0x02 (SET_PROPERTY) ·
+                            tipo de dirección y dato 0xA1 · primera dirección 0x0000 ·
+                            incremento 0x0001 · cantidad 513 · código de inicio 0x00 + 512 canales
+    """
+
+    PUERTO = 5568
+    IDENTIFICADOR = b"ASC-E1.17\x00\x00\x00"
+    VECTOR_RAIZ = 0x00000004
+    VECTOR_TRAMA = 0x00000002
+    VECTOR_DMP = 0x02
+    OPCION_FIN = 0x40
+    MANTENER = 1.0
+
+    def __init__(self, fuente: Fuente, universo: int = 1, destino: str = "", prioridad: int = 100,
+                 cid: Optional[str] = None, origen: str = "ControlDMX", tasa: int = 30, enviar=None):
+        import socket
+        import uuid
+        if not 1 <= int(universo) <= 63999:
+            raise ValueError("el universo sACN va de 1 a 63999")
+        self.universo = int(universo)
+        self.destino = destino or self.multicast(self.universo)
+        self.unicast = bool(destino)
+        self.prioridad = max(0, min(200, int(prioridad)))
+        self.cid = uuid.UUID(str(cid)) if cid else uuid.uuid4()
+        self.origen = origen
+        self.nombre = f"sACN {self.universo} → {destino or 'multicast'}"
+        self._fuente = fuente
+        self.tasa = max(1, min(44, int(tasa)))
+        self._sock = None
+        if enviar is None:
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            if not self.unicast:
+                self._sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 8)
+            enviar = lambda datos: self._sock.sendto(datos, (self.destino, self.PUERTO))  # noqa: E731
+        self._enviar = enviar
+        self._secuencia = 0
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self.tramas_enviadas = 0
+        self.error: Optional[str] = None
+
+    @staticmethod
+    def multicast(universo: int) -> str:
+        """Dirección multicast del universo: 239.255.{byte alto}.{byte bajo}."""
+        return f"239.255.{(int(universo) >> 8) & 0xFF}.{int(universo) & 0xFF}"
+
+    def paquete(self, universo_dmx: bytes, terminar: bool = False) -> bytes:
+        datos = bytes(universo_dmx[:CANALES]).ljust(CANALES, b"\x00")
+        n = len(datos) + 1                                   # + código de inicio
+        dmp = (bytes([self.VECTOR_DMP, 0xA1]) + (0).to_bytes(2, "big") + (1).to_bytes(2, "big")
+               + n.to_bytes(2, "big") + b"\x00" + datos)
+        dmp = (0x7000 | (len(dmp) + 2)).to_bytes(2, "big") + dmp
+        nombre = self.origen.encode("utf-8")[:63].ljust(64, b"\x00")
+        trama = (self.VECTOR_TRAMA.to_bytes(4, "big") + nombre + bytes([self.prioridad])
+                 + (0).to_bytes(2, "big") + bytes([self._secuencia, self.OPCION_FIN if terminar else 0])
+                 + self.universo.to_bytes(2, "big") + dmp)
+        trama = (0x7000 | (len(trama) + 2)).to_bytes(2, "big") + trama
+        raiz = self.VECTOR_RAIZ.to_bytes(4, "big") + self.cid.bytes + trama
+        raiz = (0x7000 | (len(raiz) + 2)).to_bytes(2, "big") + raiz
+        self._secuencia = (self._secuencia + 1) & 0xFF
+        return (0x0010).to_bytes(2, "big") + (0).to_bytes(2, "big") + self.IDENTIFICADOR + raiz
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name=f"salida-sacn-{self.universo}", daemon=True)
+        self._hilo.start()
+
+    def _bucle(self) -> None:
+        ultima, ultimo_envio = None, 0.0
+        while self._activa:
+            u = bytes(self._fuente())
+            ahora = time.monotonic()
+            if u != ultima or ahora - ultimo_envio >= self.MANTENER:
+                try:
+                    self._enviar(self.paquete(u))
+                    self.tramas_enviadas += 1
+                    self.error = None
+                except OSError as exc:
+                    self.error = f"sACN: {exc}"
+                ultima, ultimo_envio = u, ahora
+            time.sleep(1 / self.tasa)
+
+    def cerrar(self) -> None:
+        """Apaga (todo a 0) y avisa el fin de la transmisión (3 paquetes, como pide la norma)."""
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=2)
+        try:
+            self._enviar(self.paquete(bytes(CANALES)))
+            for _ in range(3):
+                self._enviar(self.paquete(bytes(CANALES), terminar=True))
+        except OSError:
+            pass
+        if self._sock is not None:
+            self._sock.close()
+
+    def estado(self) -> dict:
+        return {"nombre": self.nombre, "conectada": self.error is None, "tramas_s": float(self.tasa),
+                "tasa": self.tasa, "error": self.error, "tramas_enviadas": self.tramas_enviadas}
+
+
 class SalidaMultiple(Salida):
     """Varias salidas a la vez (p. ej. Bluetooth/USB + Art-Net). El estado es el de la principal."""
 
@@ -370,7 +490,9 @@ class SalidaMultiple(Salida):
 
     def estado(self) -> dict:
         e = self.principal.estado()
-        return {**e, "nombre": self.nombre, "extra": [x.estado() for x in self.extra]}
+        return {**e, "nombre": self.nombre,
+                "extra": [{**x.estado(), "universo_consola": getattr(x, "universo_consola", 1)}
+                          for x in self.extra]}
 
 
 def _abrir_serie(puerto: str):
@@ -651,10 +773,54 @@ class SalidaBluetooth(Salida):
 CONFIG_POR_DEFECTO = {"salida": "auto", "puerto_bt": "auto", "puerto_usb": "auto", "tasa": 8}
 SALIDAS = ("auto", "bluetooth", "usb", "ninguna")
 
+# Salidas de red por universo de la consola (opcional, en config.json):
+#   "universos": {"2": {"artnet": true, "artnet_ip": "192.168.1.50", "artnet_universo": 1,
+#                       "sacn": true, "sacn_ip": "", "sacn_universo": 2, "sacn_prioridad": 100}, …}
+#   "sacn_cid": UUID fijo de esta instalación (lo identifica ante los nodos sACN)
+# La interfaz principal (Bluetooth/USB) maneja un solo universo: siempre el 1.
+UNIVERSO_RED_POR_DEFECTO = {"artnet": False, "artnet_ip": "255.255.255.255", "artnet_universo": None,
+                            "sacn": False, "sacn_ip": "", "sacn_universo": None, "sacn_prioridad": 100}
+
+
+def _ip(valor, vacio_vale: bool) -> str:
+    import ipaddress
+    texto = str(valor or "").strip()
+    if not texto and vacio_vale:
+        return ""
+    try:
+        return str(ipaddress.IPv4Address(texto))
+    except ValueError:
+        raise ValueError(f"«{texto}» no es una dirección IP") from None
+
+
+def _normalizar_universos(datos) -> dict:
+    if not isinstance(datos, dict):
+        raise ValueError("«universos» tiene que ser un diccionario por universo")
+    limpio = {}
+    for clave, valores in datos.items():
+        u = int(clave)
+        if not 1 <= u <= UNIVERSOS:
+            raise ValueError(f"el universo va de 1 a {UNIVERSOS} (llegó {clave})")
+        d = {**UNIVERSO_RED_POR_DEFECTO,
+             **{k: v for k, v in dict(valores or {}).items() if k in UNIVERSO_RED_POR_DEFECTO}}
+        an = d["artnet_universo"]
+        sa = d["sacn_universo"]
+        d = {"artnet": bool(d["artnet"]), "artnet_ip": _ip(d["artnet_ip"], False),
+             "artnet_universo": max(0, min(32767, int(u - 1 if an is None else an))),
+             "sacn": bool(d["sacn"]), "sacn_ip": _ip(d["sacn_ip"], True),
+             "sacn_universo": int(u if sa is None else sa),
+             "sacn_prioridad": max(0, min(200, int(d["sacn_prioridad"])))}
+        if not 1 <= d["sacn_universo"] <= 63999:
+            raise ValueError("el universo sACN va de 1 a 63999")
+        limpio[str(u)] = d
+    return dict(sorted(limpio.items(), key=lambda kv: int(kv[0])))
+
 
 def normalizar_config(cfg: Optional[dict]) -> dict:
     """Completa y valida la configuración (ValueError si algo no tiene sentido)."""
-    limpio = {**CONFIG_POR_DEFECTO, **{k: v for k, v in (cfg or {}).items() if k in CONFIG_POR_DEFECTO}}
+    import uuid
+    cfg = cfg or {}
+    limpio = {**CONFIG_POR_DEFECTO, **{k: v for k, v in cfg.items() if k in CONFIG_POR_DEFECTO}}
     if limpio["salida"] not in SALIDAS:
         raise ValueError(f"salida desconocida «{limpio['salida']}»")
     for clave in ("puerto_bt", "puerto_usb"):
@@ -663,11 +829,46 @@ def normalizar_config(cfg: Optional[dict]) -> dict:
             raise ValueError(f"«{limpio[clave]}» no es un puerto COM")
         limpio[clave] = "auto" if valor == "AUTO" else valor
     limpio["tasa"] = SalidaBluetooth._limitar_tasa(limpio["tasa"])
+    # salidas de red por universo y CID de sACN: sólo si están (la config vieja queda igual)
+    if cfg.get("universos"):
+        limpio["universos"] = _normalizar_universos(cfg["universos"])
+    if cfg.get("sacn_cid"):
+        try:
+            limpio["sacn_cid"] = str(uuid.UUID(str(cfg["sacn_cid"])))
+        except ValueError:
+            raise ValueError("«sacn_cid» no es un UUID") from None
+    elif any(u["sacn"] for u in limpio.get("universos", {}).values()):
+        limpio["sacn_cid"] = str(uuid.uuid4())
     return limpio
 
 
-def crear_salida(cfg: dict, fuente: Fuente) -> Salida:
-    """Arma la salida que pide la configuración (sin iniciarla)."""
+def crear_salidas_red(cfg: dict, fuentes: Callable[[int], Fuente]) -> list:
+    """Art-Net y sACN de cada universo según la configuración (sin iniciarlas).
+    ``fuentes(u)`` da la función con los 512 valores del universo u de la consola."""
+    cfg = normalizar_config(cfg)
+    red = []
+    for clave, d in cfg.get("universos", {}).items():
+        u = int(clave)
+        if d["artnet"]:
+            s = SalidaArtNet(d["artnet_ip"], fuentes(u), d["artnet_universo"])
+            s.universo_consola = u
+            red.append(s)
+        if d["sacn"]:
+            s = SalidaSacn(fuentes(u), d["sacn_universo"], d["sacn_ip"], d["sacn_prioridad"], cfg.get("sacn_cid"))
+            s.universo_consola = u
+            red.append(s)
+    return red
+
+
+def crear_salida(cfg: dict, fuente: Fuente, fuentes: Optional[Callable[[int], Fuente]] = None) -> Salida:
+    """Arma la salida que pide la configuración (sin iniciarla): la interfaz principal
+    (universo 1) y, si se dan ``fuentes`` y hay en la configuración, Art-Net/sACN por universo."""
+    principal = _crear_principal(cfg, fuente)
+    red = crear_salidas_red(cfg, fuentes) if fuentes is not None else []
+    return SalidaMultiple(principal, *red) if red else principal
+
+
+def _crear_principal(cfg: dict, fuente: Fuente) -> Salida:
     from . import puertos
     cfg = normalizar_config(cfg)
     fijo_bt = None if cfg["puerto_bt"] == "auto" else cfg["puerto_bt"]
