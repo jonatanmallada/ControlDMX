@@ -14,7 +14,8 @@ const NOMBRE_ATRIBUTO = {
   "obturador": "Estrobo / obturador", "haz.gobo": "Gobo", "haz.gobo_giro": "Giro de gobo", "haz.prisma": "Prisma",
   "haz.foco": "Foco", "haz.zoom": "Zoom / tamaño", "efecto.programa": "Programa automático",
   "efecto.velocidad": "Velocidad del programa", "laser.modo": "Láser: modo", "laser.patron": "Láser: figura",
-  "laser.punto": "Láser: trazo/puntos", "laser.dibujo": "Láser: dibujo", "control": "Reset / control", "otro": "Otra función",
+  "laser.punto": "Láser: trazo/puntos", "laser.dibujo": "Láser: dibujo",
+  "humo.salida": "Humo: salida", "humo.ventilador": "Humo: ventilador", "control": "Reset / control", "otro": "Otra función",
 };
 const NOMBRE_TIPO = { par: "PAR / foco", cabeza_movil: "Cabeza móvil", barra: "Barra LED", estrobo: "Estrobo",
                       laser: "Láser", humo: "Máquina de humo", otro: "Otro" };

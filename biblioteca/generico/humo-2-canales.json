@@ -1,0 +1,37 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Máquina de humo DMX (humo + ventilador)",
+  "codigo": "",
+  "tipo": "humo",
+  "fuente": "Perfil genérico de ControlDMX: máquinas de humo / hazer con dos canales (salida de humo y ventilador)",
+  "fisico": {},
+  "notas": [
+    "Se maneja con el botón «💨 Humo» (mantener) y el temporizador «X segundos cada Y minutos».",
+    "El ventilador queda prendido mientras sale humo y unos segundos después, para repartirlo."
+  ],
+  "modos": [
+    {
+      "nombre": "2 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "humo.salida",
+          "nombre": "Humo",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Nada", "tipo": "apagado" },
+            { "desde": 10, "hasta": 255, "nombre": "Humo poco → mucho", "tipo": "humo" }
+          ]
+        },
+        {
+          "n": 2,
+          "atributo": "humo.ventilador",
+          "nombre": "Ventilador",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Apagado", "tipo": "apagado" },
+            { "desde": 10, "hasta": 255, "nombre": "Lento → rápido", "tipo": "ventilador" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -25,7 +25,11 @@ import xml.etree.ElementTree as ET
 from .ejecutores import Ejecutores, info as info_ejecutores
 from .importar import importar as importar_perfil
 from .escenas import Reproductor, limpiar_paso
+from .humo import Humo
 from .motor import Motor
+from .move_in_black import MoveInBlack
+from .ritmo import AlRitmo
+from . import servidor_ritmo
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
 from .protocolo import CANALES
 from . import puertos
@@ -93,6 +97,14 @@ class Consola:
         self._ejecutores_de: dict = {}       # pantalla → ejecutores en flash que mantiene
         self._ultima_version = None          # (hora, archivo) de la última versión guardada
         self.reproductor.vista_previa = self.vista_previa
+        # «Al ritmo», humo y Move in Black (servidor_ritmo.py): capa de escena con
+        # pre-posicionado y post-procesos del motor (latigazo → Move in Black → humo)
+        self.ritmo = AlRitmo(self.reproductor, lambda: self._resumen)
+        self.humo = Humo(lambda: self._resumen)
+        self.mib = MoveInBlack(lambda: self._resumen)
+        servidor_ritmo.cargar(self, self.show)
+        self.motor.capa = lambda: self.mib.preposicionar(self.reproductor.calcular(), self.reproductor)
+        self.motor.posprocesos = [self.ritmo.aplicar, self.mib.aplicar, self.humo.aplicar]
         self._actualizar_patch()
 
     # ------------------------------------------------------------ programador
@@ -217,7 +229,8 @@ class Consola:
                                            posiciones_x(self.show.get("escenario") or {})),
                 "escenografias": {"base": list(escenografias_base()),
                                   "guardadas": list(self.show.get("escenografias", {}))},
-                "atributos": sorted(ATRIBUTOS), "tipos": sorted(TIPOS)}
+                "atributos": sorted(ATRIBUTOS), "tipos": sorted(TIPOS),
+                "ritmo": servidor_ritmo.estado(self)}
 
     def guardar_mapeo(self, numero: int, clave: str, perfil: dict, modo: str) -> None:
         """Guarda un perfil armado con el asistente de mapeo y lo asigna al equipo.
@@ -357,6 +370,7 @@ class Consola:
             r.poner_cola([], True)
         self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
         self.ejecutores.cargar(datos.get("ejecutores", []))
+        servidor_ritmo.cargar(self, datos)
         self._actualizar_patch()
         self._ultima_version = None
         self.guardar_show()                      # la restauración queda como versión nueva (se puede rehacer)
@@ -461,6 +475,9 @@ class Consola:
     async def atender(self, mensaje: dict, origen) -> None:
         m = self.motor
         tipo = mensaje.get("tipo")
+        if tipo in servidor_ritmo.MENSAJES:
+            await servidor_ritmo.atender(self, mensaje, origen)
+            return
         if tipo == "canal":
             m.poner_canal(int(mensaje["canal"]), int(mensaje["valor"]))
             await self.difundir({"tipo": "canal", "canal": int(mensaje["canal"]),
@@ -504,6 +521,7 @@ class Consola:
                     r.activar(str(mensaje["nombre"]))
                 elif tipo == "escena_detener":
                     r.detener_cola()
+                    self.ritmo.configurar(activo=False)
                     r.detener()
                 elif tipo == "tempo_tap":
                     r.bpm_auto = False                  # el TAP manda: se apaga el automático
@@ -521,6 +539,7 @@ class Consola:
                     r.poner_cola(list(mensaje["cola"]), bool(mensaje.get("bucle", True)))
                     self._guardar_escenas()
                 elif tipo == "cola_reproducir":
+                    self.ritmo.configurar(activo=False)      # la cola manda: se apaga «Al ritmo»
                     r.reproducir_cola(int(mensaje.get("desde", 0)))
                 elif tipo == "cola_detener":
                     r.detener_cola()
@@ -681,7 +700,8 @@ class Consola:
                 r.bpm_auto = bool(mensaje.get("auto"))
             elif r.bpm_auto:
                 try:
-                    r.sincronizar(float(mensaje["bpm"]), float(mensaje.get("desde_golpe", 0)),
+                    # con un género elegido, el BPM se lleva a su rango (error de octava)
+                    r.sincronizar(self.ritmo.corregir_bpm(float(mensaje["bpm"])), float(mensaje.get("desde_golpe", 0)),
                                   float(mensaje.get("confianza", 1)))
                 except (ValueError, KeyError, TypeError):
                     return
@@ -855,6 +875,7 @@ class Consola:
             self.motor.poner_flash(canal, False)
         for n in self._ejecutores_de.pop(ws, ()):    # ídem con un ejecutor en flash
             self.ejecutores.soltar(n)
+        self.humo.soltar_de(ws)                      # ídem con el botón de humo
         return ws
 
     async def vigilar_wifi(self, _app) -> None:
@@ -940,10 +961,13 @@ class Consola:
             self.salida.iniciar()
             app["refresco"] = asyncio.create_task(self.refrescar(app))
             app["wifi"] = asyncio.create_task(self.vigilar_wifi(app))
+            app["ritmo"] = asyncio.create_task(servidor_ritmo.ciclo(self))
 
         async def al_cerrar(app):
+            self.humo.apagar()                       # el humo nunca queda prendido al cerrar
             app["refresco"].cancel()
             app["wifi"].cancel()
+            app["ritmo"].cancel()
             for ws in list(self.clientes):
                 await ws.close()
             await asyncio.get_running_loop().run_in_executor(None, self.salida.cerrar)

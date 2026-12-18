@@ -17,6 +17,7 @@ let nov = [];                      // novedad (onset) de los últimos SEGUNDOS
 let antBajo = 0, antTotal = 0, cuadros = 0;
 let historial = [];
 let activo = false;
+let acumE = 0, acumN = 0;          // energía acumulada para «Al ritmo»
 
 function novedad(eBajo, eTotal) {
   const lb = Math.log(1e-9 + eBajo), lt = Math.log(1e-9 + eTotal);
@@ -82,6 +83,13 @@ function alCuadro([eBajo, eTotal]) {
   if (nov.length > fps * SEGUNDOS) nov.shift();
   const nivel = Math.min(1, Math.sqrt(eTotal) * 4);
   $("bpm-nivel").style.width = `${nivel * 100}%`;
+  // «Al ritmo»: nivel de la música promediado, unas 4 veces por segundo (energía del
+  // tema, reposo en silencio y latigazos en los drops; se calcula en el servidor)
+  acumE += eTotal;
+  if (++acumN >= Math.round(fps / 4)) {
+    C.enviar({ tipo: "ritmo_energia", nivel: Math.round(Math.min(1, Math.sqrt(acumE / acumN) * 4) * 1000) / 1000 });
+    acumE = 0; acumN = 0;
+  }
   if (++cuadros % Math.round(fps) !== 0) return;          // una estimación por segundo
   const r = estimar(nov, fps);
   if (!r) { $("bpm-estado").textContent = "Escuchando… (sin señal)"; return; }

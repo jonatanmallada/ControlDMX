@@ -18,6 +18,7 @@ ATRIBUTOS = {
     "haz.gobo", "haz.gobo_giro", "haz.prisma", "haz.foco", "haz.zoom",
     "efecto.programa", "efecto.velocidad",
     "laser.modo", "laser.patron", "laser.punto", "laser.dibujo",
+    "humo.salida", "humo.ventilador",
     "control", "otro",
 }
 TIPOS = {"par", "cabeza_movil", "barra", "estrobo", "laser", "humo", "otro"}

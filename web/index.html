@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="/web/icono.png">
 <meta name="theme-color" content="#14161b">
 <link rel="stylesheet" href="/web/consola.css">
+<link rel="stylesheet" href="/web/ritmo.css">
 </head>
 <body>
 <header class="barra">
@@ -183,6 +184,7 @@
     <div class="energias" id="energias"></div>
   </section>
   <aside class="cola">
+    <section class="rt-bloque" id="al-ritmo" aria-label="Al ritmo"></section>
     <div class="cola-cabecera">
       <h3>Cola</h3>
       <label class="bucle"><input type="checkbox" id="cola-bucle"> En bucle</label>
@@ -197,6 +199,8 @@
       <label class="campo">Duración por escena (s)<input type="number" id="cola-duracion" min="5" max="3600" value="60"></label>
       <button class="tecla" id="cola-vaciar">Vaciar cola</button>
     </div>
+    <section class="rt-bloque" id="humo-bloque" aria-label="Humo"></section>
+    <section class="rt-bloque" id="mib-bloque" aria-label="Move in Black"></section>
   </aside>
 </main>
 
@@ -262,6 +266,7 @@
 
 <footer class="ejecutores" id="ejecutores">
   <button class="ejec-plegar" id="ejec-plegar" title="Mostrar u ocultar los ejecutores">Ejecutores ▾</button>
+  <button class="humo-tab" id="humo-tab" disabled>💨 Humo</button>
   <div class="ejec-fila" id="ejec-fila"></div>
 </footer>
 
@@ -335,6 +340,7 @@
 <script src="/web/midi.js"></script>
 <script src="/web/extras.js"></script>
 <script src="/web/conexion.js"></script>
+<script src="/web/ritmo.js"></script>
 <script type="importmap">{ "imports": { "three": "/web/vendor/three/three.module.min.js" } }</script>
 <script type="module" src="/web/escenario.js"></script>
 </body>

@@ -1,0 +1,28 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Máquina de humo DMX (1 canal)",
+  "codigo": "",
+  "tipo": "humo",
+  "fuente": "Perfil genérico de ControlDMX: la mayoría de las máquinas de humo chicas con DMX usan un solo canal (0 = nada, 255 = humo a fondo)",
+  "fisico": {},
+  "notas": [
+    "Se maneja con el botón «💨 Humo» (mantener) y el temporizador «X segundos cada Y minutos».",
+    "Si tu máquina larga humo con valores bajos, revisá el manual: algunas usan sólo el tramo alto."
+  ],
+  "modos": [
+    {
+      "nombre": "1 canal",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "humo.salida",
+          "nombre": "Humo",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Nada", "tipo": "apagado" },
+            { "desde": 10, "hasta": 255, "nombre": "Humo poco → mucho", "tipo": "humo" }
+          ]
+        }
+      ]
+    }
+  ]
+}

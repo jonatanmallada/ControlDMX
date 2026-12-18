@@ -31,6 +31,7 @@ La consola trabaja por atributo, no por canal. Los nombres son:
 - `haz.gobo`, `haz.gobo_giro`, `haz.prisma`, `haz.foco`, `haz.zoom`
 - `efecto.programa`, `efecto.velocidad`
 - `laser.modo` (apagado / automático / manual), `laser.patron`, `laser.punto`, `laser.dibujo`
+- `humo.salida` (cuánto humo larga), `humo.ventilador` (máquinas con ventilador / hazer)
 - `control` (reset, funciones especiales)
 - `otro`
 

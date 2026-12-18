@@ -74,7 +74,7 @@ function recibir(m) {
   } else if (m.tipo === "error") {
     avisar(m.texto);
     window.dispatchEvent(new CustomEvent("dmx-error", { detail: m.texto }));
-  } else if (["paletas", "versiones", "perfil_importado", "conexion", "catalogo"].includes(m.tipo)) {
+  } else if (["paletas", "versiones", "perfil_importado", "conexion", "catalogo", "ritmo"].includes(m.tipo)) {
     window.dispatchEvent(new CustomEvent(`dmx-${m.tipo}`, { detail: m }));
   } else if (m.tipo === "midi") {
     window.dispatchEvent(new CustomEvent("dmx-midi", { detail: m.midi }));
