@@ -8,7 +8,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 const NOMBRE_ATRIBUTO = {
   "intensidad": "Intensidad (dimmer)", "color.rojo": "Rojo", "color.verde": "Verde", "color.azul": "Azul",
-  "color.blanco": "Blanco", "color.ambar": "Ámbar", "color.uv": "UV", "color.rueda": "Rueda de color",
+  "color.blanco": "Blanco", "color.ambar": "Ámbar", "color.lima": "Lima", "color.uv": "UV", "color.rueda": "Rueda de color",
   "color.macro": "Macro de color", "posicion.pan": "Pan (giro)", "posicion.pan_fino": "Pan fino",
   "posicion.tilt": "Tilt (inclinación)", "posicion.tilt_fino": "Tilt fino", "posicion.velocidad": "Velocidad de movimiento",
   "obturador": "Estrobo / obturador", "haz.gobo": "Gobo", "haz.gobo_giro": "Giro de gobo", "haz.prisma": "Prisma",
@@ -20,7 +20,11 @@ const NOMBRE_ATRIBUTO = {
 const NOMBRE_TIPO = { par: "PAR / foco", cabeza_movil: "Cabeza móvil", barra: "Barra LED", estrobo: "Estrobo",
                       laser: "Láser", humo: "Máquina de humo", otro: "Otro" };
 const TIPOS_TRAMO = ["ninguno", "abierto", "cerrado", "estrobo", "intensidad", "programa", "manual", "posicion",
-                     "fijo", "animado", "apagado", "normal", "puntos", "reinicio"];
+                     "fijo", "animado", "apagado", "normal", "puntos", "reinicio", "color"];
+// corrección de color por tipo de luz (fisico.ganancia, controldmx/luz.py)
+const LEDS_GANANCIA = [["rojo", "color.rojo", "Rojo"], ["verde", "color.verde", "Verde"], ["azul", "color.azul", "Azul"],
+                       ["blanco", "color.blanco", "Blanco"], ["ambar", "color.ambar", "Ámbar"], ["lima", "color.lima", "Lima"],
+                       ["uv", "color.uv", "UV"]];
 
 let clave = null;          // perfil abierto
 let perfil = null;         // copia editable (JSON crudo)
@@ -69,6 +73,28 @@ function nuevoPerfil(base, importado = false) {
   pintarEditor();
 }
 
+/** Corrección de color y dimmer (luces con LED de colores): ganancia por LED, temperatura
+ * del LED blanco, cantidad de LED y diámetro para el 3D, curva del dimmer. */
+function correccionColor(p) {
+  const presentes = new Set(p.modos.flatMap((m) => m.canales.map((c) => c.atributo)));
+  const leds = LEDS_GANANCIA.filter(([, a]) => presentes.has(a));
+  if (!leds.length) return "";
+  const g = p.fisico.ganancia || {};
+  return `
+    <section class="bib-datos campos3 bib-color">
+      <h3 class="ancho">Color y dimmer <span class="rotulo">para que distintas luces den el mismo color</span></h3>
+      ${leds.map(([k, , n]) => `<label class="campo">Ganancia ${n} (0–1)<input type="number" min="0.05" max="1" step="0.01"
+          data-ganancia="${k}" value="${g[k] ?? 1}" title="Bajá el LED que sobra: si el blanco tira a verde, verde 0,8"></label>`).join("")}
+      ${presentes.has("color.blanco") ? `<label class="campo">LED blanco (K)<input type="number" min="1500" max="12000" step="100"
+          data-f="blanco_k" value="${p.fisico.blanco_k ?? ""}" placeholder="neutro" title="Temperatura del LED blanco: 3000 cálido, 6500 neutro/frío"></label>` : ""}
+      <label class="campo">Curva del dimmer<select data-ft="curva_dimmer">
+        <option value="lineal" ${p.fisico.curva_dimmer !== "cuadratica" ? "selected" : ""}>Lineal</option>
+        <option value="cuadratica" ${p.fisico.curva_dimmer === "cuadratica" ? "selected" : ""}>Suave (cuadrática)</option></select></label>
+      <label class="campo">Cantidad de LED (3D)<input type="number" min="1" max="91" data-f="cantidad_leds" value="${p.fisico.cantidad_leds ?? ""}"></label>
+      <label class="campo">Diámetro de la lente (m, 3D)<input type="number" min="0.08" max="0.4" step="0.01" data-f="diametro_m" value="${p.fisico.diametro_m ?? ""}"></label>
+    </section>`;
+}
+
 function marcar() {
   cambiado = true;
   const estadoG = $("bib-estado");
@@ -114,6 +140,7 @@ function pintarEditor() {
       ${(p.fisico.cabezas || 0) >= 2 ? `<label class="campo" title="Cuánto sube el eje de giro de cada cabeza sobre la horizontal (0 = derechos a los costados; 30 = cuerpo con lados a 60°)">Ejes de las cabezas (° sobre la horizontal)<input type="number" min="0" max="90" data-f="angulo_ejes_grados" value="${p.fisico.angulo_ejes_grados ?? ""}"></label>` : ""}
       <label class="campo ancho">Notas (una por línea)<textarea id="bib-notas" rows="3">${esc(p.notas.join("\n"))}</textarea></label>
     </section>
+    ${correccionColor(p)}
 
     <section class="bib-modos">
       <div class="bib-modos-barra">
@@ -152,6 +179,8 @@ function pintarEditor() {
                 ${r.tipo === "estrobo"
                   ? `<button data-a="medir" class="tramo-medir ${(r.hz || []).length ? "medido" : ""} ${med && med.i === i && med.j === j ? "activo" : ""}"
                        title="Medir la velocidad real con la luz">${(r.hz || []).length ? `Medido · ${r.hz.length}` : "Medir velocidad"}</button>`
+                  : r.tipo === "color"
+                  ? `<input type="color" data-r="color" value="${esc(r.color || "#ffffff")}" title="Color que da la luz en este tramo (macro de color; lo usa el 3D)" aria-label="Color del tramo">`
                   : "<span></span>"}
                 <button data-a="quitar-tramo" aria-label="Quitar tramo">✕</button>
               </div>
@@ -166,6 +195,17 @@ function pintarEditor() {
   ed.querySelectorAll("[data-p]").forEach((el) => el.addEventListener("change", () => { p[el.dataset.p] = el.value; marcar(); }));
   ed.querySelectorAll("[data-f]").forEach((el) => el.addEventListener("change", () => {
     if (el.value === "") delete p.fisico[el.dataset.f]; else p.fisico[el.dataset.f] = Number(el.value);
+    marcar();
+  }));
+  ed.querySelectorAll("[data-ganancia]").forEach((el) => el.addEventListener("change", () => {
+    const g = { ...(p.fisico.ganancia || {}) };
+    const v = Number(el.value);
+    if (el.value === "" || v >= 1) delete g[el.dataset.ganancia]; else g[el.dataset.ganancia] = Math.max(0.05, v);
+    if (Object.keys(g).length) p.fisico.ganancia = g; else delete p.fisico.ganancia;
+    marcar();
+  }));
+  ed.querySelectorAll("[data-ft]").forEach((el) => el.addEventListener("change", () => {
+    if (el.value === "") delete p.fisico[el.dataset.ft]; else p.fisico[el.dataset.ft] = el.value;
     marcar();
   }));
   $("bib-notas").addEventListener("change", () => {

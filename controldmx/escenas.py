@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from .luz import dmx_para_hz, hz_de_intensidad, tramo_sin_efecto, valores_luz
 from .pixeles import es_por_pixel, pintar_escena
 from .protocolo import CANALES, CANALES_TOTALES
 
@@ -521,9 +522,9 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
     montaje = montaje or {}
     fisico = equipo.get("fisico", {})
     es_laser = equipo["tipo"] == "laser"
-    tiene_dimmer = any(c["atributo"] == "intensidad" for c in equipo["canales"])
-    r, g, b = a.color
-    blanco = min(r, g, b)
+    # color y nivel: mezcla central (blanco, ámbar, lima y UV si los tiene, ganancia,
+    # curva del dimmer y dimmer virtual sin canal de intensidad; ver luz.py)
+    luz = valores_luz({c["atributo"] for c in equipo["canales"]}, fisico, a.color, a.nivel, uv_auto=True)
     inicio = equipo.get("inicio", equipo["direccion"])       # canal global (universo 1 = dirección)
     for i, c in enumerate(equipo["canales"]):
         dmx = inicio + i
@@ -531,7 +532,6 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
             break
         canal = {**c, "rangos": equipo["rangos"][i] if i < len(equipo["rangos"]) else []}
         atr, celda = c["atributo"], c.get("celda", "")
-        nivel_color = 1.0 if tiene_dimmer else a.nivel
         v = 0
 
         # --- láser (equipo láser propio): todo sale del pedido de la escena
@@ -554,16 +554,10 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
             universo[dmx - 1] = v
             continue
 
-        if atr == "intensidad":
-            v = a.nivel * 255
-        elif atr == "color.rojo":
-            v = (r - blanco) * nivel_color * 255
-        elif atr == "color.verde":
-            v = (g - blanco) * nivel_color * 255
-        elif atr == "color.azul":
-            v = (b - blanco) * nivel_color * 255
-        elif atr == "color.blanco":
-            v = blanco * nivel_color * 255
+        if atr in luz:
+            v = luz[atr]
+        elif atr == "color.macro":
+            v = tramo_sin_efecto(canal["rangos"])       # nunca una macro: el color lo da la mezcla
         elif atr == "posicion.tilt" and celda and a.cubos in ("lento", "rapido") and equipo["tipo"] == "cabeza_movil":
             # cubos girando: recorren todo su giro (360° en la doble cabeza) de ida y vuelta,
             # cada uno para su lado
@@ -610,15 +604,17 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
                     rr = _rango(canal, "cerrado")
                     v = rr["desde"] if rr else 0
             elif a.estrobo > 0:
+                # destellos por segundo pedidos → valor del tramo (con la velocidad medida
+                # de la luz si la tiene: todas las luces destellan igual de rápido)
                 rr = _rango(canal, "estrobo")
-                v = _en_rango(rr, a.estrobo) if rr else 10 + a.estrobo * 245
+                v = dmx_para_hz(rr, hz_de_intensidad(a.estrobo)) if rr else 10 + a.estrobo * 245
             else:
                 rr = _rango(canal, "abierto")
                 v = rr["desde"] if rr else 0
         elif atr == "efecto.programa":
             # Nunca el programa automático de la luz: decide sus propios colores y
             # movimientos y el 3D no puede saber cuáles (usuario 2026-12-18)
-            v = 0
+            v = tramo_sin_efecto(canal["rangos"])
         elif atr == "laser.modo" and not celda:
             # Láser propio (K800): 210+ manual con la escena, 0 = apagado. El láser de
             # la doble cabeza (con celda) queda en 0 hasta confirmar qué hace «0-9 Abrir».

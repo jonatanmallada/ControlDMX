@@ -12,6 +12,12 @@ const RAPIDOS = [
   ["Verde", "#00ff20"], ["Cian", "#00e0ff"], ["Azul", "#0030ff"], ["Violeta", "#7000ff"],
   ["Magenta", "#ff00c0"], ["Rosa", "#ff4080"], ["Cálido", "#ffc070"], ["Blanco", "#ffffff"],
 ];
+// temperaturas de blanco rápidas (Kelvin): vela, incandescente, halógena, neutro, día, frío
+const TEMPERATURAS = [[2200, "Vela"], [2700, "Cálido"], [3200, "Halógena"], [4300, "Neutro"], [5600, "Día"], [8000, "Frío"]];
+const NOMBRE_LED = { "color.rojo": "Rojo", "color.verde": "Verde", "color.azul": "Azul", "color.blanco": "Blanco",
+                     "color.ambar": "Ámbar", "color.lima": "Lima", "color.uv": "UV" };
+let pedido = { rgb: null, kelvin: null };   // último color pedido (para sumarle UV sin perderlo)
+let uvPedido = 0;
 const NOMBRE = { "intensidad": "Intensidad", "obturador": "Estrobo", "posicion.velocidad": "Velocidad de movimiento",
                  "efecto.programa": "Programa interno", "efecto.velocidad": "Velocidad del programa",
                  "color.macro": "Macro de color", "haz.zoom": "Zoom", "control": "Reset" };
@@ -56,7 +62,6 @@ function enviarPronto(clave, m) {
 
 const patch = () => C.estado.patch || [];
 const elegidas = () => patch().filter((e) => seleccion.has(e.numero) && e.perfil);
-const hex = (r, g, b) => "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 const deHex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
 /** Valor actual de un atributo en la primera luz elegida: programador o lo que sale. */
@@ -65,7 +70,26 @@ function valorActual(e, atributo, celda = "") {
   const v = prog[`${atributo}|${celda || "*"}`] ?? prog[`${atributo}|*`];
   if (v !== undefined) return v;
   const i = e.canales.findIndex((c) => c.atributo === atributo && (!celda || c.celda === celda));
+  // sin canal de intensidad: el dimmer virtual arranca a fondo
+  if (i < 0 && atributo === "intensidad") return 255;
   return i >= 0 ? (C.estado.salida[(e.inicio ?? e.direccion) - 1 + i] || 0) : 0;
+}
+
+/** Color que da ahora la luz (mezcla real de sus LED, web/luz.js), sin el dimmer: [r, g, b] 0..1. */
+function colorVisible(e) {
+  const tiene = (a) => e.canales.some((c) => c.atributo === a);
+  const { rgb } = C.luz.visible((a) => (tiene(a) ? valorActual(e, a) / 255 : null), e.fisico);
+  const pico = Math.max(...rgb);
+  return pico > 0 ? rgb.map((x) => x / pico) : [0, 0, 0];
+}
+
+/** Manda el color pedido (o la temperatura) con el UV a las luces elegidas. */
+function mandarColor(clave = "color") {
+  const m = { tipo: "prog_color", numeros: numeros(), uv: uvPedido };
+  if (pedido.kelvin) m.kelvin = pedido.kelvin;
+  const [r, g, b] = (pedido.rgb || [1, 1, 1]).map((x) => Math.round(x * 255));
+  Object.assign(m, { r, g, b });
+  enviarPronto(clave, m);
 }
 
 /** Luces elegidas que tienen pan (las que el espejo afecta). */
@@ -121,26 +145,53 @@ function plantilla() {
       <p>Lo que hagas acá manda sobre las escenas y los faders hasta que toques <b>Soltar</b>.</p>
     </div>`;
   }
-  const [r0, g0, b0] = primera ? ["color.rojo", "color.verde", "color.azul"].map((a) => valorActual(primera, a)) : [0, 0, 0];
-  const w0 = primera ? valorActual(primera, "color.blanco") : 0;
+  const LEDS = C.luz.ATRIBUTOS;
+  const conColor = sel.some((e) => e.canales.some((c) => LEDS.includes(c.atributo)));
   html += `<div class="prog-controles">`;
-  if (tieneAtributo("intensidad") || tieneAtributo("color.rojo")) {
+  if (tieneAtributo("intensidad") || conColor) {
+    const virtual = !tieneAtributo("intensidad");
     html += `
       <section class="prog-bloque">
-        <h4>Intensidad</h4>
-        <input type="range" class="prog-int" min="0" max="255" value="${primera ? valorActual(primera, "intensidad") : 0}" data-atr="intensidad">
+        <h4>Intensidad ${virtual ? `<span class="rotulo" title="La luz no tiene canal de intensidad: la consola escala los colores">dimmer virtual</span>` : ""}</h4>
+        <input type="range" class="prog-int" min="0" max="255" value="${primera ? valorActual(primera, "intensidad") : 0}" data-atr="intensidad" aria-label="Intensidad">
       </section>`;
   }
-  if (tieneAtributo("color.rojo")) {
+  if (conColor) {
+    // selector único: funciona igual para un PAR RGB que para uno RGBWA+UV (la consola
+    // reparte el color entre los LED que tenga cada luz; controldmx/luz.py)
+    const actual = primera ? colorVisible(primera) : [1, 1, 1];
+    const { h, s } = C.luz.aHsv(actual);
+    const px = 50 + Math.cos(h * 2 * Math.PI) * s * 50, py = 50 - Math.sin(h * 2 * Math.PI) * s * 50;
+    const tipos = [...new Set(sel.flatMap((e) => e.canales.filter((c) => LEDS.includes(c.atributo)).map((c) => c.atributo)))];
+    const leds = tipos.map((a) => NOMBRE_LED[a]).join(" · ");
     html += `
-      <section class="prog-bloque">
-        <h4>Color</h4>
-        <div class="prog-rapidos">${RAPIDOS.map(([n, c]) =>
-          `<button class="prog-muestra" style="--m:${c}" data-color="${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
-        <div class="prog-color-fila">
-          <input type="color" class="prog-picker" value="${hex(Math.min(255, r0 + w0), Math.min(255, g0 + w0), Math.min(255, b0 + w0))}" aria-label="Elegir color">
-          <span class="rotulo">o elegí el tono exacto</span>
+      <section class="prog-bloque prog-color">
+        <h4>Color <span class="rotulo" title="La consola reparte el color entre los LED de cada luz">LED: ${esc(leds)}</span></h4>
+        <div class="prog-color-cuerpo">
+          <div class="prog-rueda" tabindex="0" role="slider" aria-label="Rueda de color: tono y saturación">
+            <div class="prog-rueda-punto" style="left:${px}%;top:${py}%;--gel:${C.luz.aHex(actual)}"></div>
+          </div>
+          <div class="prog-color-lado">
+            <div class="prog-vista"><span class="prog-vista-muestra" style="--m:${C.luz.aHex(actual)}"></span>
+              <span class="rotulo">Lo que da la luz ahora</span>
+              <input type="color" class="prog-picker" value="${C.luz.aHex(actual)}" aria-label="Elegir el tono exacto" title="Elegir el tono exacto"></div>
+            <div class="prog-rapidos">${RAPIDOS.map(([n, c]) =>
+              `<button class="prog-muestra" style="--m:${c}" data-color="${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
+          </div>
         </div>
+        <div class="prog-temp">
+          <span class="rotulo">Blanco por temperatura</span>
+          <div class="prog-temp-botones">${TEMPERATURAS.map(([k, n]) =>
+            `<button class="tecla chica" data-kelvin="${k}" style="--m:${C.luz.aHex(C.luz.kelvin(k))}" title="${k} K">${n}<small>${k} K</small></button>`).join("")}</div>
+          <input type="range" class="prog-kelvin" min="2000" max="10000" step="100" value="${pedido.kelvin || 4300}" aria-label="Temperatura de color en Kelvin">
+          <span class="prog-kelvin-valor rotulo">${pedido.kelvin || 4300} K</span>
+        </div>
+        <label class="prog-uv-fila"><span>UV / luz negra${tipos.includes("color.uv") ? "" : ` <span class="rotulo" title="Ninguna de las elegidas tiene LED UV: se simula con violeta">(simulado)</span>`}</span>
+          <input type="range" class="prog-uv" min="0" max="255" value="${uvPedido}" aria-label="UV"></label>
+        <details class="prog-leds"><summary>LED uno por uno</summary>
+          ${tipos.map((a) => `<label class="prog-led"><span>${NOMBRE_LED[a]}</span>
+            <input type="range" min="0" max="255" value="${primera ? valorActual(primera, a) : 0}" data-atr="${a}" aria-label="${NOMBRE_LED[a]}"></label>`).join("")}
+        </details>
       </section>`;
   }
   if (tieneAtributo("posicion.pan") || tieneAtributo("posicion.tilt")) {
@@ -165,7 +216,7 @@ function plantilla() {
   // el resto de las funciones de la(s) luz(es): una barra por función, con sus tramos
   const otras = new Map();
   for (const e of sel) e.canales.forEach((c, i) => {
-    if (/^color\.(rojo|verde|azul|blanco)$|^intensidad$|^posicion\.(pan|tilt)$/.test(c.atributo)) return;
+    if (/^color\.(rojo|verde|azul|blanco|ambar|lima|uv)$|^intensidad$|^posicion\.(pan|tilt)$/.test(c.atributo)) return;
     const clave = `${c.atributo}|${c.celda || ""}`;
     if (!otras.has(clave)) otras.set(clave, { atributo: c.atributo, celda: c.celda || "", nombre: c.nombre, rangos: e.rangos[i] || [], e });
   });
@@ -259,14 +310,49 @@ function conectar(caja) {
   caja.querySelectorAll("[data-espejo]").forEach((b) => b.onclick = () => { espejo = b.dataset.espejo; pintar(); });
   caja.querySelectorAll("input[data-atr]").forEach((inp) => inp.addEventListener("input", () =>
     enviarPronto(`p-${inp.dataset.atr}`, { tipo: "prog_poner", numeros: numeros(), atributo: inp.dataset.atr, valor: Number(inp.value) })));
-  caja.querySelectorAll(".prog-muestra").forEach((b) => b.onclick = () => {
-    const [r, g, bl] = deHex(b.dataset.color);
-    C.enviar({ tipo: "prog_color", numeros: numeros(), r, g, b: bl });
-  });
+  // color: muestras, rueda, selector exacto, temperatura y UV (todo pasa por prog_color)
+  const verColor = (rgb) => {
+    const hexa = C.luz.aHex(rgb);
+    caja.querySelectorAll(".prog-vista-muestra").forEach((m) => m.style.setProperty("--m", hexa));
+    const pk = caja.querySelector(".prog-picker");
+    if (pk && document.activeElement !== pk) pk.value = hexa;
+  };
+  const elegirRgb = (rgb, clave = "color") => { pedido = { rgb, kelvin: null }; verColor(rgb); mandarColor(clave); };
+  caja.querySelectorAll(".prog-muestra").forEach((b) => b.onclick = () =>
+    elegirRgb(deHex(b.dataset.color).map((x) => x / 255)));
   const picker = caja.querySelector(".prog-picker");
-  if (picker) picker.addEventListener("input", () => {
-    const [r, g, b] = deHex(picker.value);
-    enviarPronto("color", { tipo: "prog_color", numeros: numeros(), r, g, b });
+  if (picker) picker.addEventListener("input", () => elegirRgb(deHex(picker.value).map((x) => x / 255)));
+  const rueda = caja.querySelector(".prog-rueda");
+  if (rueda) {
+    const tocar = (ev) => {
+      const r = rueda.getBoundingClientRect();
+      const dx = (ev.clientX - r.left) / r.width * 2 - 1, dy = 1 - (ev.clientY - r.top) / r.height * 2;
+      const s = Math.min(1, Math.hypot(dx, dy)), h = ((Math.atan2(dy, dx) / (2 * Math.PI)) + 1) % 1;
+      const rgb = C.luz.hsv(h, s, 1);
+      const punto = rueda.querySelector(".prog-rueda-punto");
+      punto.style.left = `${50 + Math.cos(h * 2 * Math.PI) * s * 50}%`;
+      punto.style.top = `${50 - Math.sin(h * 2 * Math.PI) * s * 50}%`;
+      punto.style.setProperty("--gel", C.luz.aHex(rgb));
+      elegirRgb(rgb);
+    };
+    rueda.addEventListener("pointerdown", (ev) => { rueda.setPointerCapture(ev.pointerId); tocar(ev); });
+    rueda.addEventListener("pointermove", (ev) => { if (rueda.hasPointerCapture(ev.pointerId)) tocar(ev); });
+  }
+  const kelvin = caja.querySelector(".prog-kelvin");
+  const ponerKelvin = (k) => {
+    pedido = { rgb: C.luz.kelvin(k), kelvin: k };
+    if (kelvin) kelvin.value = k;
+    caja.querySelectorAll(".prog-kelvin-valor").forEach((x) => { x.textContent = `${k} K`; });
+    verColor(pedido.rgb);
+    mandarColor();
+  };
+  if (kelvin) kelvin.addEventListener("input", () => ponerKelvin(Number(kelvin.value)));
+  caja.querySelectorAll("[data-kelvin]").forEach((b) => b.onclick = () => ponerKelvin(Number(b.dataset.kelvin)));
+  const uv = caja.querySelector(".prog-uv");
+  if (uv) uv.addEventListener("input", () => {
+    uvPedido = Number(uv.value);
+    if (!pedido.rgb) { const e = elegidas()[0]; pedido = { rgb: e ? colorVisible(e) : [0, 0, 0], kelvin: null }; }
+    mandarColor();
   });
   const pad = caja.querySelector(".prog-pad");
   if (pad) {

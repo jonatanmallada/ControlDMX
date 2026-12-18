@@ -1,0 +1,143 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "PAR LED RGBW",
+  "codigo": "",
+  "tipo": "par",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica de PAR LED chinos, 2026-12-18)",
+  "fisico": {
+    "leds": "12 × 8 W RGBW (4 en 1)",
+    "cantidad_leds": 12,
+    "apertura_grados": 25,
+    "diametro_m": 0.2,
+    "potencia_w": 100,
+    "curva_dimmer": "lineal",
+    "estimado": [
+      "apertura_grados",
+      "diametro_m",
+      "potencia_w"
+    ]
+  },
+  "notas": [
+    "Perfil genérico: los PAR baratos cambian el orden de los canales y los tramos de un modelo a otro. Compará con la tabla del manual de tu luz antes de usarlo y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "El programa interno y las macros quedan siempre en «sin programa / sin macro» en las escenas: la luz hace lo que muestra el 3D.",
+    "El blanco pedido va al LED blanco (más limpio y más potente que R+G+B)."
+  ],
+  "modos": [
+    {
+      "nombre": "4 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 2,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 3,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 4,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        }
+      ]
+    },
+    {
+      "nombre": "8 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Intensidad general"
+        },
+        {
+          "n": 2,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 3,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 4,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 5,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 6,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 10,
+              "hasta": 255,
+              "nombre": "Estrobo (lento → rápido)",
+              "tipo": "estrobo"
+            }
+          ]
+        },
+        {
+          "n": 7,
+          "atributo": "efecto.programa",
+          "nombre": "Programa interno",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 50,
+              "nombre": "Sin programa (control manual)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 51,
+              "hasta": 100,
+              "nombre": "Cambio por salto",
+              "tipo": "programa"
+            },
+            {
+              "desde": 101,
+              "hasta": 150,
+              "nombre": "Cambio gradual",
+              "tipo": "programa"
+            },
+            {
+              "desde": 151,
+              "hasta": 200,
+              "nombre": "Cambio por pulso",
+              "tipo": "programa"
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Ritmo por sonido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 8,
+          "atributo": "efecto.velocidad",
+          "nombre": "Velocidad del programa (lento → rápido)"
+        }
+      ]
+    }
+  ]
+}

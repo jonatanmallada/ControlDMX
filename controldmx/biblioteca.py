@@ -3,6 +3,7 @@ Biblioteca de equipos: lee y valida los perfiles JSON de biblioteca\\ (ver bibli
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -11,8 +12,8 @@ RUTA_BIBLIOTECA = Path(__file__).resolve().parent.parent / "biblioteca"
 
 ATRIBUTOS = {
     "intensidad",
-    "color.rojo", "color.verde", "color.azul", "color.blanco", "color.ambar", "color.uv", "color.rueda",
-    "color.macro",
+    "color.rojo", "color.verde", "color.azul", "color.blanco", "color.ambar", "color.lima", "color.uv",
+    "color.rueda", "color.macro",
     "posicion.pan", "posicion.pan_fino", "posicion.tilt", "posicion.tilt_fino", "posicion.velocidad",
     "obturador",
     "haz.gobo", "haz.gobo_giro", "haz.prisma", "haz.foco", "haz.zoom",
@@ -22,6 +23,9 @@ ATRIBUTOS = {
     "control", "otro",
 }
 TIPOS = {"par", "cabeza_movil", "barra", "estrobo", "laser", "humo", "otro"}
+GANANCIAS = ("rojo", "verde", "azul", "blanco", "ambar", "lima", "uv")
+CURVAS = ("lineal", "cuadratica")
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 class PerfilInvalido(ValueError):
@@ -36,6 +40,8 @@ class Rango:
     tipo: str = ""
     # velocidad real medida con la luz: ((valor DMX, destellos por segundo), …) ordenada por valor
     hz: tuple = ()
+    # macros de color: el color que da la luz en ese tramo («#ff8000»), para el 3D
+    color: str = ""
 
 
 @dataclass(frozen=True)
@@ -107,13 +113,33 @@ def _leer_canal(dato: dict, donde: str) -> Canal:
             _exigir(r["desde"] <= p[0] <= r["hasta"], d, f"el punto medido en {p[0]} queda fuera del tramo")
             _exigir(isinstance(p[1], (int, float)) and 0 < p[1] <= 60, d, "los destellos por segundo van de 0 a 60")
             hz.append((int(p[0]), float(p[1])))
+        color = r.get("color", "")
+        _exigir(color == "" or (isinstance(color, str) and _HEX.match(color) is not None), d,
+                "«color» tiene que ser #rrggbb")
         rangos.append(Rango(r["desde"], r["hasta"], r.get("nombre", ""), r.get("tipo", ""),
-                            tuple(sorted(dict(hz).items()))))
+                            tuple(sorted(dict(hz).items())), color.lower()))
     rangos.sort(key=lambda r: r.desde)
     for a, b in zip(rangos, rangos[1:]):
         _exigir(a.hasta < b.desde, donde, f"los rangos {a.nombre!r} y {b.nombre!r} se pisan")
     return Canal(dato["n"], dato["atributo"], dato.get("nombre", dato["atributo"]), tuple(rangos),
                  dato.get("celda", ""))
+
+
+def _validar_fisico(fisico: dict, donde: str) -> None:
+    """Datos de color y dimmer de los PAR (ver controldmx/luz.py)."""
+    _exigir(isinstance(fisico, dict), donde, "«fisico» tiene que ser un objeto")
+    ganancia = fisico.get("ganancia")
+    if ganancia is not None:
+        _exigir(isinstance(ganancia, dict), donde, "«fisico.ganancia» va como {\"rojo\": 1, \"verde\": 0.8, …}")
+        for k, v in ganancia.items():
+            _exigir(k in GANANCIAS, donde, f"ganancia de un color desconocido «{k}» (van {', '.join(GANANCIAS)})")
+            _exigir(isinstance(v, (int, float)) and 0 < v <= 1, donde, f"la ganancia de «{k}» va de 0 a 1")
+    curva = fisico.get("curva_dimmer")
+    _exigir(curva is None or curva in CURVAS, donde,
+            f"«curva_dimmer» tiene que ser {' o '.join(CURVAS)}")
+    k = fisico.get("blanco_k")
+    _exigir(k is None or (isinstance(k, (int, float)) and 1500 <= k <= 12000), donde,
+            "«blanco_k» (temperatura del LED blanco) va de 1500 a 12000 K")
 
 
 def leer_perfil(ruta: Path, clave: str = "") -> Perfil:
@@ -126,6 +152,7 @@ def leer_perfil(ruta: Path, clave: str = "") -> Perfil:
         _exigir(campo in dato, donde, f"falta «{campo}»")
     _exigir(dato["tipo"] in TIPOS, donde, f"tipo desconocido «{dato['tipo']}»")
     _exigir(len(dato["modos"]) > 0, donde, "no tiene modos")
+    _validar_fisico(dato.get("fisico", {}), donde)
     modos = []
     for m in dato["modos"]:
         dm = f"{donde}, modo «{m.get('nombre')}»"

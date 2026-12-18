@@ -11,7 +11,7 @@ const ATRIBUTOS = [
   ["", "— sin probar —"],
   ["intensidad", "Intensidad (dimmer)"],
   ["color.rojo", "Rojo"], ["color.verde", "Verde"], ["color.azul", "Azul"], ["color.blanco", "Blanco"],
-  ["color.ambar", "Ámbar"], ["color.uv", "UV"], ["color.rueda", "Rueda de color"], ["color.macro", "Macro de color"],
+  ["color.ambar", "Ámbar"], ["color.lima", "Lima"], ["color.uv", "UV"], ["color.rueda", "Rueda de color"], ["color.macro", "Macro de color"],
   ["posicion.pan", "Pan (giro horizontal)"], ["posicion.pan_fino", "Pan fino"],
   ["posicion.tilt", "Tilt (inclinación)"], ["posicion.tilt_fino", "Tilt fino"],
   ["posicion.velocidad", "Velocidad de movimiento"],

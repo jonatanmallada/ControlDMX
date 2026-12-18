@@ -1,0 +1,453 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "PAR LED RGBWA+UV",
+  "codigo": "",
+  "tipo": "par",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica de PAR LED chinos, 2026-12-18)",
+  "fisico": {
+    "leds": "12 × 18 W RGBWA+UV (6 en 1)",
+    "cantidad_leds": 12,
+    "apertura_grados": 25,
+    "diametro_m": 0.22,
+    "potencia_w": 180,
+    "curva_dimmer": "lineal",
+    "estimado": [
+      "apertura_grados",
+      "diametro_m",
+      "potencia_w"
+    ]
+  },
+  "notas": [
+    "Perfil genérico: los PAR baratos cambian el orden de los canales y los tramos de un modelo a otro. Compará con la tabla del manual de tu luz antes de usarlo y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "El programa interno y las macros quedan siempre en «sin programa / sin macro» en las escenas: la luz hace lo que muestra el 3D.",
+    "Blanco → LED blanco, cálidos → ámbar, violetas suman UV. El UV pedido a mano en una luz sin UV se simula con violeta."
+  ],
+  "modos": [
+    {
+      "nombre": "6 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 2,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 3,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 4,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 5,
+          "atributo": "color.ambar",
+          "nombre": "Ámbar"
+        },
+        {
+          "n": 6,
+          "atributo": "color.uv",
+          "nombre": "UV"
+        }
+      ]
+    },
+    {
+      "nombre": "10 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Intensidad general"
+        },
+        {
+          "n": 2,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 3,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 4,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 5,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 6,
+          "atributo": "color.ambar",
+          "nombre": "Ámbar"
+        },
+        {
+          "n": 7,
+          "atributo": "color.uv",
+          "nombre": "UV"
+        },
+        {
+          "n": 8,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 10,
+              "hasta": 255,
+              "nombre": "Estrobo (lento → rápido)",
+              "tipo": "estrobo"
+            }
+          ]
+        },
+        {
+          "n": 9,
+          "atributo": "color.macro",
+          "nombre": "Macro de color",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin macro (colores de la consola)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 10,
+              "hasta": 29,
+              "nombre": "Rojo",
+              "tipo": "color",
+              "color": "#ff0000"
+            },
+            {
+              "desde": 30,
+              "hasta": 49,
+              "nombre": "Naranja",
+              "tipo": "color",
+              "color": "#ff6000"
+            },
+            {
+              "desde": 50,
+              "hasta": 69,
+              "nombre": "Amarillo",
+              "tipo": "color",
+              "color": "#ffe000"
+            },
+            {
+              "desde": 70,
+              "hasta": 89,
+              "nombre": "Verde",
+              "tipo": "color",
+              "color": "#00ff00"
+            },
+            {
+              "desde": 90,
+              "hasta": 109,
+              "nombre": "Cian",
+              "tipo": "color",
+              "color": "#00ffff"
+            },
+            {
+              "desde": 110,
+              "hasta": 129,
+              "nombre": "Azul",
+              "tipo": "color",
+              "color": "#0000ff"
+            },
+            {
+              "desde": 130,
+              "hasta": 149,
+              "nombre": "Violeta",
+              "tipo": "color",
+              "color": "#8000ff"
+            },
+            {
+              "desde": 150,
+              "hasta": 169,
+              "nombre": "Magenta",
+              "tipo": "color",
+              "color": "#ff00ff"
+            },
+            {
+              "desde": 170,
+              "hasta": 189,
+              "nombre": "Rosa",
+              "tipo": "color",
+              "color": "#ff4080"
+            },
+            {
+              "desde": 190,
+              "hasta": 209,
+              "nombre": "Blanco cálido",
+              "tipo": "color",
+              "color": "#ffc080"
+            },
+            {
+              "desde": 210,
+              "hasta": 229,
+              "nombre": "Blanco",
+              "tipo": "color",
+              "color": "#ffffff"
+            },
+            {
+              "desde": 230,
+              "hasta": 255,
+              "nombre": "Blanco frío",
+              "tipo": "color",
+              "color": "#d0e0ff"
+            }
+          ]
+        },
+        {
+          "n": 10,
+          "atributo": "efecto.programa",
+          "nombre": "Programa interno",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 50,
+              "nombre": "Sin programa (control manual)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 51,
+              "hasta": 100,
+              "nombre": "Cambio por salto",
+              "tipo": "programa"
+            },
+            {
+              "desde": 101,
+              "hasta": 150,
+              "nombre": "Cambio gradual",
+              "tipo": "programa"
+            },
+            {
+              "desde": 151,
+              "hasta": 200,
+              "nombre": "Cambio por pulso",
+              "tipo": "programa"
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Ritmo por sonido",
+              "tipo": "programa"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "11 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Intensidad general"
+        },
+        {
+          "n": 2,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 3,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 4,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 5,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 6,
+          "atributo": "color.ambar",
+          "nombre": "Ámbar"
+        },
+        {
+          "n": 7,
+          "atributo": "color.uv",
+          "nombre": "UV"
+        },
+        {
+          "n": 8,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 10,
+              "hasta": 255,
+              "nombre": "Estrobo (lento → rápido)",
+              "tipo": "estrobo"
+            }
+          ]
+        },
+        {
+          "n": 9,
+          "atributo": "color.macro",
+          "nombre": "Macro de color",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin macro (colores de la consola)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 10,
+              "hasta": 29,
+              "nombre": "Rojo",
+              "tipo": "color",
+              "color": "#ff0000"
+            },
+            {
+              "desde": 30,
+              "hasta": 49,
+              "nombre": "Naranja",
+              "tipo": "color",
+              "color": "#ff6000"
+            },
+            {
+              "desde": 50,
+              "hasta": 69,
+              "nombre": "Amarillo",
+              "tipo": "color",
+              "color": "#ffe000"
+            },
+            {
+              "desde": 70,
+              "hasta": 89,
+              "nombre": "Verde",
+              "tipo": "color",
+              "color": "#00ff00"
+            },
+            {
+              "desde": 90,
+              "hasta": 109,
+              "nombre": "Cian",
+              "tipo": "color",
+              "color": "#00ffff"
+            },
+            {
+              "desde": 110,
+              "hasta": 129,
+              "nombre": "Azul",
+              "tipo": "color",
+              "color": "#0000ff"
+            },
+            {
+              "desde": 130,
+              "hasta": 149,
+              "nombre": "Violeta",
+              "tipo": "color",
+              "color": "#8000ff"
+            },
+            {
+              "desde": 150,
+              "hasta": 169,
+              "nombre": "Magenta",
+              "tipo": "color",
+              "color": "#ff00ff"
+            },
+            {
+              "desde": 170,
+              "hasta": 189,
+              "nombre": "Rosa",
+              "tipo": "color",
+              "color": "#ff4080"
+            },
+            {
+              "desde": 190,
+              "hasta": 209,
+              "nombre": "Blanco cálido",
+              "tipo": "color",
+              "color": "#ffc080"
+            },
+            {
+              "desde": 210,
+              "hasta": 229,
+              "nombre": "Blanco",
+              "tipo": "color",
+              "color": "#ffffff"
+            },
+            {
+              "desde": 230,
+              "hasta": 255,
+              "nombre": "Blanco frío",
+              "tipo": "color",
+              "color": "#d0e0ff"
+            }
+          ]
+        },
+        {
+          "n": 10,
+          "atributo": "efecto.programa",
+          "nombre": "Programa interno",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 50,
+              "nombre": "Sin programa (control manual)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 51,
+              "hasta": 100,
+              "nombre": "Cambio por salto",
+              "tipo": "programa"
+            },
+            {
+              "desde": 101,
+              "hasta": 150,
+              "nombre": "Cambio gradual",
+              "tipo": "programa"
+            },
+            {
+              "desde": 151,
+              "hasta": 200,
+              "nombre": "Cambio por pulso",
+              "tipo": "programa"
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Ritmo por sonido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 11,
+          "atributo": "efecto.velocidad",
+          "nombre": "Velocidad del programa (lento → rápido)"
+        }
+      ]
+    }
+  ]
+}

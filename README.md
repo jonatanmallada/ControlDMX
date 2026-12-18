@@ -41,6 +41,46 @@ píxel se ve con su color y su haz.
   siguiente color de la paleta y un brillo que corre por los píxeles (ola suave en las
   tranquilas, cometa en las rápidas, rebote al tempo en las bailables).
 
+## PAR LED: color, temperatura, dimmer y 3D
+
+Todo lo que pone color (escenas, barras, ejecutores, «Al ritmo» y el programador) pasa por
+una sola mezcla de color (`controldmx/luz.py`; el 3D hace la misma cuenta al revés en
+`web/luz.js`). Así un mismo color se ve igual en un PAR RGB, RGBW, RGBA o RGBWA+UV:
+
+- **Mezcla**: la parte blanca del color va al LED **blanco** (si la luz lo tiene; si no,
+  sale de R+G+B), los naranjas y amarillos cálidos usan el **ámbar**, los amarillos verdosos
+  la **lima**, y los violetas de las escenas suman **UV**. Antes las escenas restaban el
+  blanco aunque la luz no tuviera LED blanco: en un PAR RGB las escenas blancas (Techno
+  blanco, Tormenta…) quedaban **apagadas** y los pasteles, desteñidos.
+- **Programador**: rueda de color (tono y saturación), colores rápidos, selector exacto,
+  **blanco por temperatura** (Vela 2200 K … Frío 8000 K y una barra de 2000 a 10000 K),
+  **UV / luz negra** (simulado con violeta si la luz no tiene UV) y «LED uno por uno».
+  Funciona igual para cualquier PAR elegido.
+- **Dimmer virtual**: en una luz sin canal de intensidad (PAR RGB de 3 canales, barras) la
+  intensidad del programador y de las escenas escala los colores.
+- **Corrección de color por tipo de luz** (Biblioteca › Color y dimmer, o en el perfil):
+  `fisico.ganancia` = `{"rojo": 1, "verde": 0.8, "azul": 0.9}` (0 a 1: bajá el LED que
+  sobra si el blanco tira a un color), `fisico.blanco_k` (temperatura del LED blanco, para
+  los PAR con blanco cálido) y `fisico.curva_dimmer` = `"lineal"` o `"cuadratica"` (suave:
+  más recorrido abajo, los fundidos lentos no se ven a saltos).
+- **Estrobo en destellos por segundo**: las escenas piden una velocidad; si el tramo de
+  estrobo está medido (Biblioteca › Medir velocidad) se usa la medición, si no se estima de
+  1 a 20 destellos por segundo a lo largo del tramo, igual que lo dibuja el 3D.
+- **Programas internos y macros**: las escenas los dejan siempre en «sin programa / sin
+  macro» (el comienzo del tramo `ninguno`): la luz real hace lo que muestra el 3D. Los
+  tramos de macro pueden llevar tipo `color` con su `color` (`#ff8000`) para que el 3D los
+  muestre si se usan a mano.
+- **3D**: el PAR se ve como un PAR (lata con aro y lira, lente con sus LED en panal según
+  `fisico.cantidad_leds` y `fisico.diametro_m`) con un haz ancho que nace de la lente y abre
+  con `fisico.apertura_grados`. El color es la mezcla real de todos los canales (blanco,
+  ámbar, lima y UV incluidos), con el dimmer y el estrobo de la luz.
+- **Perfiles genéricos**: PAR LED RGB (3 y 7 canales), RGBW (4 y 8), RGBA (4 y 8) y
+  RGBWA+UV (6, 10 y 11, con macros de color). Son tablas típicas: compará con el manual de
+  tu luz antes de usarlos.
+
+Pendiente de medir con las luces reales: velocidad del estrobo del Onica Proton (sin
+medición queda la estimación 1–20 Hz) y su balance de blanco (ganancias en 1).
+
 ## Un solo punto (cabezas móviles)
 
 En el **Escenario 3D**, el botón **Un solo punto**: tocá el piso o la tarima (en cualquier

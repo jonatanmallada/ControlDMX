@@ -17,6 +17,7 @@ _QLC_PRESET = {
     "IntensityMasterDimmer": "intensidad", "IntensityDimmer": "intensidad",
     "IntensityRed": "color.rojo", "IntensityGreen": "color.verde", "IntensityBlue": "color.azul",
     "IntensityWhite": "color.blanco", "IntensityAmber": "color.ambar", "IntensityUV": "color.uv",
+    "IntensityLime": "color.lima",
     "PositionPan": "posicion.pan", "PositionPanFine": "posicion.pan_fino",
     "PositionTilt": "posicion.tilt", "PositionTiltFine": "posicion.tilt_fino",
     "SpeedPanTiltFastSlow": "posicion.velocidad", "SpeedPanTiltSlowFast": "posicion.velocidad",
@@ -26,7 +27,7 @@ _QLC_PRESET = {
     "PrismEffectOn": "haz.prisma",
 }
 _QLC_COLOUR = {"Red": "color.rojo", "Green": "color.verde", "Blue": "color.azul", "White": "color.blanco",
-               "Amber": "color.ambar", "UV": "color.uv"}
+               "Amber": "color.ambar", "UV": "color.uv", "Lime": "color.lima"}
 _QLC_GRUPO = {"Intensity": "intensidad", "Pan": "posicion.pan", "Tilt": "posicion.tilt", "Speed": "posicion.velocidad",
               "Shutter": "obturador", "Colour": "color.rueda", "Gobo": "haz.gobo", "Prism": "haz.prisma",
               "Beam": "haz.zoom", "Effect": "efecto.programa", "Maintenance": "control", "Nothing": "otro"}
@@ -119,7 +120,7 @@ def desde_qlc(xml: str) -> dict:
 # ------------------------------------------------------------------ Open Fixture Library
 
 _OFL_COLOR = {"Red": "color.rojo", "Green": "color.verde", "Blue": "color.azul", "White": "color.blanco",
-              "Warm White": "color.blanco", "Cold White": "color.blanco", "Amber": "color.ambar", "UV": "color.uv"}
+              "Warm White": "color.blanco", "Cold White": "color.blanco", "Amber": "color.ambar", "UV": "color.uv", "Lime": "color.lima"}
 _OFL_TIPO = {"Intensity": "intensidad", "Pan": "posicion.pan", "Tilt": "posicion.tilt", "PanTiltSpeed": "posicion.velocidad",
              "ShutterStrobe": "obturador", "ColorPreset": "color.macro", "WheelSlot": "color.rueda",
              "Zoom": "haz.zoom", "Focus": "haz.foco", "Prism": "haz.prisma", "Effect": "efecto.programa",
@@ -198,7 +199,7 @@ _FXT_PALABRAS = [
       "velocidad mov", "motor speed"), "posicion.velocidad"),
     (("pan",), "posicion.pan"), (("tilt",), "posicion.tilt"),
     (("red", "rojo"), "color.rojo"), (("green", "verde"), "color.verde"), (("blue", "azul"), "color.azul"),
-    (("white", "blanco"), "color.blanco"), (("amber", "ambar"), "color.ambar"), (("uv", "ultravio"), "color.uv"),
+    (("white", "blanco"), "color.blanco"), (("amber", "ambar"), "color.ambar"), (("uv", "ultravio"), "color.uv"), (("lime", "lima"), "color.lima"),
     (("strobe", "estrobo", "shutter", "obturador", "flash"), "obturador"),
     (("dimmer", "intens", "master", "brillo"), "intensidad"),
     (("gobo rot", "gobo rotation", "rotacion gobo", "giro gobo", "gobo spin"), "haz.gobo_giro"),

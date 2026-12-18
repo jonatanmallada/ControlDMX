@@ -1,0 +1,133 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "PAR LED RGB",
+  "codigo": "",
+  "tipo": "par",
+  "fuente": "Perfil genérico de ControlDMX (tabla típica de PAR LED chinos, 2026-12-18)",
+  "fisico": {
+    "leds": "18 × 1 W RGB",
+    "cantidad_leds": 18,
+    "apertura_grados": 25,
+    "diametro_m": 0.18,
+    "potencia_w": 20,
+    "curva_dimmer": "lineal",
+    "estimado": [
+      "apertura_grados",
+      "diametro_m",
+      "potencia_w"
+    ]
+  },
+  "notas": [
+    "Perfil genérico: los PAR baratos cambian el orden de los canales y los tramos de un modelo a otro. Compará con la tabla del manual de tu luz antes de usarlo y corregilo en Biblioteca (o duplicalo con el nombre de tu modelo).",
+    "El programa interno y las macros quedan siempre en «sin programa / sin macro» en las escenas: la luz hace lo que muestra el 3D.",
+    "En 3 canales no hay dimmer: la consola baja la intensidad escalando los colores (dimmer virtual)."
+  ],
+  "modos": [
+    {
+      "nombre": "3 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 2,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 3,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        }
+      ]
+    },
+    {
+      "nombre": "7 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "intensidad",
+          "nombre": "Intensidad general"
+        },
+        {
+          "n": 2,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 3,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 4,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 5,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 9,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 10,
+              "hasta": 255,
+              "nombre": "Estrobo (lento → rápido)",
+              "tipo": "estrobo"
+            }
+          ]
+        },
+        {
+          "n": 6,
+          "atributo": "efecto.programa",
+          "nombre": "Programa interno",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 50,
+              "nombre": "Sin programa (control manual)",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 51,
+              "hasta": 100,
+              "nombre": "Cambio por salto",
+              "tipo": "programa"
+            },
+            {
+              "desde": 101,
+              "hasta": 150,
+              "nombre": "Cambio gradual",
+              "tipo": "programa"
+            },
+            {
+              "desde": 151,
+              "hasta": 200,
+              "nombre": "Cambio por pulso",
+              "tipo": "programa"
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Ritmo por sonido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 7,
+          "atributo": "efecto.velocidad",
+          "nombre": "Velocidad del programa (lento → rápido)"
+        }
+      ]
+    }
+  ]
+}

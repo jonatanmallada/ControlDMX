@@ -27,7 +27,7 @@ CUADRO_MAXIMO = 0.3          # s: comparaciones más espaciadas no cuentan como 
 RUEDAS = ("color.rueda", "haz.gobo")
 POSICION = ("posicion.pan", "posicion.tilt")
 MOVIMIENTO = RUEDAS + POSICION + ("posicion.pan_fino", "posicion.tilt_fino")
-LUZ_SIN_DIMMER = ("color.rojo", "color.verde", "color.azul", "color.blanco", "color.ambar", "color.uv")
+LUZ_SIN_DIMMER = ("color.rojo", "color.verde", "color.azul", "color.blanco", "color.ambar", "color.lima", "color.uv")
 
 
 def _indices(e: dict, atributos) -> list:
