@@ -1,0 +1,934 @@
+"""
+Servidor local: sirve la pantalla de la consola y la mantiene sincronizada por WebSocket.
+
+Varias ventanas pueden estar abiertas a la vez (otra pantalla, una tablet en la red):
+lo que se toca en una se ve en todas.
+"""
+
+import asyncio
+import json
+import logging
+import tempfile
+import time
+import weakref
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from typing import Optional
+
+from .biblioteca import ATRIBUTOS, RUTA_BIBLIOTECA, TIPOS, PerfilInvalido, cargar_biblioteca, leer_perfil
+from .escenario import (EscenarioInvalido, aplicar_escenografia, escenografias_base, lugar_libre,
+                        validar as validar_escenario)
+import xml.etree.ElementTree as ET
+
+from .ejecutores import Ejecutores, info as info_ejecutores
+from .importar import importar as importar_perfil
+from .escenas import Reproductor, limpiar_paso
+from .motor import Motor
+from .patch import Equipo, Patch, PatchInvalido, guardar_json
+from .protocolo import CANALES
+from . import puertos
+from .grupos import guardar_grupo, ordenar, posiciones_x, validar_grupo
+from .salidas import Salida, normalizar_config
+
+RUTA_WEB = Path(__file__).resolve().parent.parent / "web"
+REFRESCO_PANTALLA = 1 / 25     # salida en vivo a las pantallas: 25 veces por segundo
+
+
+def wifi_en_24(salida_netsh: str) -> bool:
+    """True si «netsh wlan show interfaces» dice conectado y en la banda de 2,4 GHz."""
+    campos = {}
+    for linea in salida_netsh.splitlines():
+        if ":" in linea:
+            clave, _, valor = linea.partition(":")
+            campos.setdefault(clave.strip().lower(), valor.strip().lower())
+    estado = campos.get("estado") or campos.get("state") or ""
+    banda = campos.get("banda") or campos.get("band") or ""
+    return estado in ("conectado", "connected") and banda.replace(".", ",").startswith("2,4")
+
+
+class Consola:
+    def __init__(self, motor: Motor, salida: Salida, patch: Patch, ruta_show=None, show: dict = None,
+                 fabrica_salida=None, config: Optional[dict] = None, ruta_config: Optional[Path] = None):
+        """``fabrica_salida(config) -> Salida`` permite cambiar la salida desde la pantalla
+        (botón Conexión); ``ruta_config`` es donde se guarda lo elegido (None = no se guarda,
+        p. ej. en las copias de prueba con --sin-salida)."""
+        self.motor = motor
+        self.salida = salida
+        self.fabrica_salida = fabrica_salida
+        self.config = normalizar_config(config)
+        self.ruta_config = ruta_config
+        self._cambiando_salida = asyncio.Lock()
+        self.cierre = asyncio.Event()        # pedido de cerrar la consola (POST /cerrar)
+        self.patch = patch
+        self.ruta_show = ruta_show
+        self.show = show or {"nombre": "Sin título", "version": 1}
+        self.clientes: "weakref.WeakSet[web.WebSocketResponse]" = weakref.WeakSet()
+        self._flashes_de: dict = {}      # pantalla → canales en flash que mantiene
+        self.wifi_24 = False             # Wi-Fi conectado en 2,4 GHz (corta el Bluetooth)
+        self.radios_bluetooth: list = []  # adaptadores Bluetooth activos (interno / externo)
+        self.reproductor = Reproductor(lambda: self._resumen,
+                                       montajes=lambda: (self.show.get("escenario") or {}).get("montajes", {}))
+        guardado = self.show.get("escenas", {})
+        self.reproductor.poner_propias(self.show.get("mis_escenas", []))
+        try:
+            self.reproductor.poner_cola(guardado.get("cola", []), guardado.get("bucle", True))
+        except ValueError:
+            pass                                   # una escena que ya no existe: cola vacía
+        self.reproductor.bpm = float(guardado.get("bpm", 120))
+        self.reproductor.velocidad = float(guardado.get("velocidad", 1.0))
+        self.reproductor.fundido = float(guardado.get("fundido", 2.0))
+        self.motor.capa = self.reproductor.calcular
+        self.programador: dict = {}          # {numero de luz: {"atributo|celda": valor}}
+        self._prog_canales: dict = {}
+        self.motor.capa_programador = lambda: self._prog_canales
+        self.ejecutores = Ejecutores(lambda: self._resumen,
+                                     lambda: self.reproductor.golpe_en(time.monotonic()),
+                                     montajes=lambda: (self.show.get("escenario") or {}).get("montajes", {}),
+                                     posiciones=lambda: posiciones_x(self.show.get("escenario") or {}))
+        self.ejecutores.cargar(self.show.get("ejecutores", []))
+        self.motor.capa_ejecutores = self.ejecutores.aplicar
+        self._ejecutores_de: dict = {}       # pantalla → ejecutores en flash que mantiene
+        self._ultima_version = None          # (hora, archivo) de la última versión guardada
+        self.reproductor.vista_previa = self.vista_previa
+        self._actualizar_patch()
+
+    # ------------------------------------------------------------ programador
+
+    def _calcular_programador(self) -> None:
+        """Traduce lo que hay en el programador (por luz y función) a canales DMX."""
+        canales = {}
+        for e in self._resumen:
+            valores = self.programador.get(e["numero"])
+            if not valores:
+                continue
+            for i, c in enumerate(e["canales"]):
+                clave = f'{c["atributo"]}|{c.get("celda", "")}'
+                v = valores.get(clave, valores.get(f'{c["atributo"]}|*'))
+                if v is not None:
+                    canales[e["direccion"] + i] = max(0, min(255, int(v)))
+        self._prog_canales = canales
+
+    def _equipos(self, numeros) -> list:
+        pedidos = {int(n) for n in numeros}
+        return [e for e in self._resumen if e["numero"] in pedidos]
+
+    def prog_poner(self, numeros, atributo: str, valor: float, celda: str = "*") -> None:
+        for e in self._equipos(numeros):
+            if any(c["atributo"] == atributo for c in e["canales"]):
+                self.programador.setdefault(e["numero"], {})[f"{atributo}|{celda}"] = int(round(valor))
+        self._calcular_programador()
+
+    def prog_color(self, numeros, r: int, g: int, b: int) -> None:
+        """Color para las luces elegidas. Con canal blanco, la parte blanca va al LED blanco.
+        Si la luz tiene intensidad y todavía no se tocó, se lleva a fondo para que se vea."""
+        for e in self._equipos(numeros):
+            atributos = {c["atributo"] for c in e["canales"]}
+            valores = self.programador.setdefault(e["numero"], {})
+            blanco = min(r, g, b) if "color.blanco" in atributos else 0
+            for atr, v in (("color.rojo", r - blanco), ("color.verde", g - blanco),
+                           ("color.azul", b - blanco), ("color.blanco", blanco)):
+                if atr in atributos:
+                    valores[f"{atr}|*"] = max(0, min(255, int(v)))
+            if "intensidad" in atributos and "intensidad|*" not in valores:
+                valores["intensidad|*"] = 255
+            # que la luz obedezca: programa interno / macro en «ninguno»
+            for c in e["canales"]:
+                if c["atributo"] in ("efecto.programa", "color.macro") and f'{c["atributo"]}|*' not in valores:
+                    valores[f'{c["atributo"]}|*'] = 0
+        self._calcular_programador()
+
+    def prog_limpiar(self, numeros=None) -> None:
+        if numeros is None:
+            self.programador.clear()
+        else:
+            for n in numeros:
+                self.programador.pop(int(n), None)
+        self._calcular_programador()
+
+    def _actualizar_patch(self) -> None:
+        """Recalcula lo que depende del patch: resumen para escenas y máscara del gran master."""
+        self._resumen = self.patch.resumen()
+        self.programador = {n: v for n, v in getattr(self, "programador", {}).items()
+                            if any(e["numero"] == n for e in self._resumen)}
+        self._calcular_programador()
+        mascara = set()
+        for e in self._resumen:
+            for i, c in enumerate(e["canales"]):
+                if c["atributo"] == "intensidad" or (c["atributo"].startswith("color.")
+                                                     and c["atributo"] not in ("color.macro", "color.rueda")):
+                    mascara.add(e["direccion"] - 1 + i)
+        self.motor.mascara_master = frozenset(mascara) if mascara else None
+
+    # --------------------------------------------------------------- conexión
+
+    def info_conexion(self) -> dict:
+        """Puertos de la PC, a qué equipo pertenece cada uno y qué está elegido."""
+        fichas = puertos.listar()
+        interfaz = next((v for v in puertos.vinculados() if v["interfaz"]), None)
+        return {"tipo": "conexion", "puertos": fichas, "config": self.config,
+                "puerto_interfaz": puertos.puerto_de_la_interfaz(fichas),
+                "interfaz_vinculada": interfaz["nombre"] if interfaz else "",
+                "se_puede_cambiar": self.fabrica_salida is not None,
+                "radios": puertos.radios_bluetooth(),
+                "salida": self.salida.estado()}
+
+    async def cambiar_salida(self, pedido: dict) -> None:
+        """Cierra la salida actual (apaga y desconecta) y abre la que se eligió."""
+        if self.fabrica_salida is None:
+            raise ValueError("esta consola no permite cambiar la salida desde la pantalla")
+        nueva_config = normalizar_config({**self.config, **pedido})
+        bucle = asyncio.get_running_loop()
+        async with self._cambiando_salida:
+            nueva = self.fabrica_salida(nueva_config)        # puede fallar (p. ej. sin USB): no se toca nada
+            anterior = self.salida
+            await bucle.run_in_executor(None, anterior.cerrar)
+            self.salida = nueva
+            await bucle.run_in_executor(None, nueva.iniciar)
+            self.config = nueva_config
+            logging.getLogger("controldmx.enlace").info("salida elegida en la pantalla: %s", nueva_config)
+            if self.ruta_config is not None:
+                guardar_json(self.ruta_config, nueva_config)
+
+    def _guardar_escenas(self) -> None:
+        r = self.reproductor
+        self.show["escenas"] = {"cola": r.cola, "bucle": r.bucle, "bpm": r.bpm,
+                                "velocidad": r.velocidad, "fundido": r.fundido}
+        self.guardar_show()
+
+    # ----------------------------------------------------------------- mensajes
+
+    def estado_completo(self) -> dict:
+        m = self.motor
+        return {"tipo": "estado", "canales": CANALES, "faders": list(m.faders()),
+                "gran_master": m.gran_master, "blackout": m.blackout,
+                "prueba": m.prueba_activa, "salida": self.salida.estado(),
+                "show": self.show.get("nombre", ""), "patch": self.patch.resumen(),
+                "escenario": self.show.get("escenario"), "escenas": self.reproductor.estado(),
+                "wifi_24": self.wifi_24, "biblioteca": self.biblioteca(), "programador": self.programador,
+                "ejecutores": self.ejecutores.estado(), "ejecutores_info": info_ejecutores(),
+                "midi": self.show.get("midi", {"mapa": [], "plantilla": ""}),
+                "paletas": self.show.get("paletas", []),
+                "grupos": self.show.get("grupos", []),
+                # luces de izquierda a derecha en el escenario (mitades, pares/impares, espejo)
+                "orden_escenario": ordenar([e.numero for e in self.patch.equipos if e.perfil],
+                                           posiciones_x(self.show.get("escenario") or {})),
+                "escenografias": {"base": list(escenografias_base()),
+                                  "guardadas": list(self.show.get("escenografias", {}))},
+                "atributos": sorted(ATRIBUTOS), "tipos": sorted(TIPOS)}
+
+    def guardar_mapeo(self, numero: int, clave: str, perfil: dict, modo: str) -> None:
+        """Guarda un perfil armado con el asistente de mapeo y lo asigna al equipo.
+        Primero se valida en un archivo temporal: un perfil roto nunca llega a la biblioteca."""
+        partes = clave.split("/")
+        if len(partes) != 2 or not all(p and p.replace("-", "").isalnum() for p in partes):
+            raise ValueError("la clave tiene que ser «fabricante/modelo» en minúsculas, sin espacios")
+        with tempfile.TemporaryDirectory() as tmp:
+            prueba = Path(tmp) / "perfil.json"
+            prueba.write_text(json.dumps(perfil, ensure_ascii=False), encoding="utf-8")
+            leer_perfil(prueba, clave).modo(modo)        # valida perfil y modo
+        guardar_json(RUTA_BIBLIOTECA / partes[0] / f"{partes[1]}.json", perfil)
+        self.patch.perfiles = cargar_biblioteca()
+        self.patch.cambiar(numero, perfil=clave, modo=modo, reservado_canales=0,
+                           nota=f"Modo {modo}, dirección {self.patch.equipo(numero).direccion:03d}")
+        self._actualizar_patch()
+        self.guardar_show()
+
+    # ------------------------------------------------- biblioteca y patch editables
+
+    def biblioteca(self) -> list:
+        """Resumen de los tipos de luz para las pantallas (agregar luz, editor)."""
+        return [{"clave": clave, "fabricante": p.fabricante, "modelo": p.modelo, "tipo": p.tipo,
+                 "modos": [{"nombre": m.nombre, "cantidad": m.cantidad} for m in p.modos],
+                 "en_uso": any(e.perfil == clave for e in self.patch.equipos)}
+                for clave, p in sorted(self.patch.perfiles.items())]
+
+    def leer_perfil_crudo(self, clave: str) -> dict:
+        ruta = self._ruta_perfil(clave)
+        return json.loads(ruta.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _ruta_perfil(clave: str) -> Path:
+        partes = str(clave).split("/")
+        if len(partes) != 2 or not all(p and p.replace("-", "").isalnum() and p == p.lower() for p in partes):
+            raise ValueError("la clave tiene que ser «fabricante/modelo» en minúsculas, sin espacios")
+        return RUTA_BIBLIOTECA / partes[0] / f"{partes[1]}.json"
+
+    def guardar_perfil(self, clave: str, perfil: dict) -> None:
+        """Crea o modifica un tipo de luz. Se valida el perfil y que el patch siga
+        siendo válido con los canales nuevos (si no, no se guarda nada)."""
+        ruta = self._ruta_perfil(clave)
+        with tempfile.TemporaryDirectory() as tmp:
+            prueba = Path(tmp) / "perfil.json"
+            prueba.write_text(json.dumps(perfil, ensure_ascii=False), encoding="utf-8")
+            nuevo = leer_perfil(prueba, clave)
+        perfiles = {**self.patch.perfiles, clave: nuevo}
+        try:
+            Patch.desde_dict(perfiles, self.patch.a_dict())
+        except (PatchInvalido, KeyError) as exc:
+            msg = exc.args[0] if exc.args else str(exc)
+            raise PatchInvalido(f"con estos cambios el patch no cierra: {msg}. "
+                                "Mové la dirección de la luz que choca o cambiá su modo primero") from None
+        guardar_json(ruta, perfil)
+        self.patch.perfiles = cargar_biblioteca()
+        self._actualizar_patch()
+        self.guardar_show()
+
+    def agregar_equipo(self, nombre: str, perfil: str, modo: str, direccion: Optional[int]) -> int:
+        if perfil not in self.patch.perfiles:
+            raise ValueError(f"no existe el tipo de luz «{perfil}»")
+        cantidad = self.patch.perfiles[perfil].modo(modo).cantidad
+        if not direccion:
+            direccion = self.patch.libre_desde(cantidad)
+            if direccion is None:
+                raise PatchInvalido("no quedan canales libres para esa luz")
+        numero = max((e.numero for e in self.patch.equipos), default=0) + 1
+        self.patch.agregar(Equipo(numero, nombre.strip()[:40] or f"Luz {numero}", perfil, modo, int(direccion),
+                                  nota=f"Modo {modo}, dirección {int(direccion):03d}"))
+        esc = self.show.setdefault("escenario", {})
+        libre = lugar_libre(esc)
+        if libre:
+            esc.setdefault("montajes", {})[str(numero)] = {**libre, "giro": 0, "inclinacion": 0}
+            self.show["escenario"] = validar_escenario(esc)
+        self._actualizar_patch()
+        self.guardar_show()
+        return numero
+
+    def quitar_equipo(self, numero: int) -> None:
+        self.patch.quitar(numero)
+        self.show.get("escenario", {}).get("montajes", {}).pop(str(numero), None)
+        self._actualizar_patch()
+        self.guardar_show()
+
+    def guardar_show(self, version: bool = True) -> None:
+        """Guarda el show y una copia en shows\\versiones\\<show>\\ para poder deshacer.
+        Los cambios seguidos (menos de 3 s entre uno y otro) van a la misma versión."""
+        if self.ruta_show is None:
+            return
+        datos = {**self.show, "patch": self.patch.a_dict()}
+        guardar_json(self.ruta_show, datos)
+        if not version:
+            return
+        carpeta = self._carpeta_versiones()
+        ahora = time.time()
+        if self._ultima_version and ahora - self._ultima_version[0] < 3:
+            ruta = self._ultima_version[1]
+        else:
+            # con milisegundos: así el orden alfabético es el orden en el tiempo
+            base = time.strftime("%Y%m%d-%H%M%S", time.localtime(ahora))
+            ms = int(ahora * 1000) % 1000
+            ruta = carpeta / f"{base}-{ms:03d}.json"
+            while ruta.exists():
+                ms += 1
+                ruta = carpeta / f"{base}-{ms:03d}.json"
+        guardar_json(ruta, datos)
+        self._ultima_version = (ahora, ruta)
+        for vieja in sorted(carpeta.glob("*.json"))[:-100]:      # se guardan las últimas 100
+            vieja.unlink(missing_ok=True)
+
+    def _carpeta_versiones(self) -> Path:
+        carpeta = self.ruta_show.parent / "versiones" / self.ruta_show.stem
+        carpeta.mkdir(parents=True, exist_ok=True)
+        return carpeta
+
+    def versiones(self) -> list:
+        if self.ruta_show is None:
+            return []
+        lista = sorted(self._carpeta_versiones().glob("*.json"), reverse=True)
+        return [{"archivo": r.name, "fecha": time.strftime("%d/%m %H:%M:%S", time.localtime(r.stat().st_mtime))}
+                for r in lista[:100]]
+
+    def restaurar(self, archivo: str) -> None:
+        """Vuelve el show a una versión guardada (patch, escenario, escenas, ejecutores, MIDI…)."""
+        ruta = self._carpeta_versiones() / Path(archivo).name
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        patch = Patch.desde_dict(self.patch.perfiles, datos.pop("patch", []))
+        if "escenario" in datos:
+            datos["escenario"] = validar_escenario(datos["escenario"])
+        self.patch, self.show = patch, datos
+        r = self.reproductor
+        r.poner_propias(datos.get("mis_escenas", []))
+        guardado = datos.get("escenas", {})
+        try:
+            r.poner_cola(guardado.get("cola", []), guardado.get("bucle", True))
+        except ValueError:
+            r.poner_cola([], True)
+        self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
+        self.ejecutores.cargar(datos.get("ejecutores", []))
+        self._actualizar_patch()
+        self._ultima_version = None
+        self.guardar_show()                      # la restauración queda como versión nueva (se puede rehacer)
+
+    def deshacer(self) -> None:
+        lista = self.versiones()
+        if len(lista) < 2:
+            raise ValueError("no hay nada para deshacer")
+        self.restaurar(lista[1]["archivo"])
+
+    # ------------------------------------------------------------- paletas
+
+    GRUPOS_PALETA = {
+        "color": lambda a: a.startswith("color."),
+        "posicion": lambda a: a.startswith("posicion."),
+        "haz": lambda a: a.startswith(("haz.", "obturador", "efecto.", "laser.")),
+        "todo": lambda a: True,
+    }
+
+    def guardar_paleta(self, nombre: str, tipo: str, numeros) -> None:
+        if tipo not in self.GRUPOS_PALETA:
+            raise ValueError("tipo de paleta desconocido")
+        filtro = self.GRUPOS_PALETA[tipo]
+        valores = {}
+        for n in numeros:
+            prog = self.programador.get(int(n), {})
+            sel = {k: v for k, v in prog.items() if filtro(k.split("|")[0])}
+            if sel:
+                valores[str(int(n))] = sel
+        if not valores:
+            raise ValueError("el programador no tiene valores de ese tipo para las luces elegidas")
+        nombre = nombre.strip()[:30] or f"Paleta {len(self.show.get('paletas', [])) + 1}"
+        paletas = [p for p in self.show.get("paletas", []) if p["nombre"] != nombre]
+        paletas.append({"nombre": nombre, "tipo": tipo, "valores": valores})
+        self.show["paletas"] = paletas
+        self.guardar_show()
+
+    def aplicar_paleta(self, nombre: str, numeros) -> None:
+        """Aplica la paleta a las luces elegidas. Si una luz no está en la paleta, usa la de
+        otra luz del mismo modelo que sí esté (así una paleta de un PAR sirve para todos)."""
+        p = next((x for x in self.show.get("paletas", []) if x["nombre"] == nombre), None)
+        if p is None:
+            raise ValueError(f"no existe la paleta «{nombre}»")
+        perfiles = {e["numero"]: (e["perfil"], e["modo"]) for e in self._resumen}
+        for n in numeros:
+            n = int(n)
+            vals = p["valores"].get(str(n))
+            if vals is None:
+                vals = next((v for k, v in p["valores"].items() if perfiles.get(int(k)) == perfiles.get(n)), None)
+            if vals:
+                self.programador.setdefault(n, {}).update(vals)
+        self._calcular_programador()
+
+    # ------------------------------------------------ editor de escenas (ágil)
+
+    def cargar_paso_en_programador(self, nombre: str, indice: int) -> None:
+        """Pone en el programador todos los valores del paso (por luz y función) para retocarlo."""
+        valores = self.reproductor.propia(nombre).pasos[indice]["valores"]
+        for e in self._resumen:
+            if not e["perfil"]:
+                continue
+            prog = self.programador.setdefault(e["numero"], {})
+            for i, c in enumerate(e["canales"]):
+                prog[f'{c["atributo"]}|{c.get("celda", "") or "*"}'] = valores[e["direccion"] - 1 + i]
+        self._calcular_programador()
+
+    def vista_previa(self, valores: list) -> list:
+        """Color que muestra cada luz en un paso (para las tarjetas del editor)."""
+        colores = []
+        for e in self._resumen:
+            if not e["perfil"]:
+                continue
+            v = {c["atributo"]: valores[e["direccion"] - 1 + i] for i, c in enumerate(e["canales"])
+                 if not c.get("celda") or c["atributo"] not in {x["atributo"] for x in e["canales"] if not x.get("celda")}}
+            dim = v.get("intensidad", 255) / 255
+            w = v.get("color.blanco", 0)
+            r, g, b = (min(255, v.get(a, 0) + w) for a in ("color.rojo", "color.verde", "color.azul"))
+            if not any(a.startswith("color.") for a in v):
+                r = g = b = 255 if v.get("laser.modo", 0) >= 70 else 0
+            colores.append("#%02x%02x%02x" % tuple(int(x * dim) for x in (r, g, b)))
+        return colores
+
+    async def difundir(self, mensaje: dict, excepto=None) -> None:
+        """Manda a todas las pantallas a la vez. Una pantalla lenta (pestaña dormida,
+        tablet sin señal) nunca frena a las demás: si no recibe en 1 s, se la cierra
+        y se reconecta sola."""
+        texto = json.dumps(mensaje)
+
+        async def a_una(ws):
+            try:
+                await asyncio.wait_for(ws.send_str(texto), timeout=1.0)
+            except Exception:
+                self.clientes.discard(ws)
+                try:
+                    await asyncio.wait_for(ws.close(), timeout=1.0)
+                except Exception:
+                    pass
+
+        await asyncio.gather(*(a_una(ws) for ws in list(self.clientes)
+                               if ws is not excepto and not ws.closed))
+
+    async def atender(self, mensaje: dict, origen) -> None:
+        m = self.motor
+        tipo = mensaje.get("tipo")
+        if tipo == "canal":
+            m.poner_canal(int(mensaje["canal"]), int(mensaje["valor"]))
+            await self.difundir({"tipo": "canal", "canal": int(mensaje["canal"]),
+                                 "valor": m.canal(int(mensaje["canal"]))}, excepto=origen)
+            return
+        if tipo == "flash":
+            canal, activo = int(mensaje["canal"]), bool(mensaje["activo"])
+            m.poner_flash(canal, activo)
+            propios = self._flashes_de.setdefault(origen, set())
+            (propios.add if activo else propios.discard)(canal)
+            return                       # se ve en la salida en vivo
+        if tipo == "gran_master":
+            m.poner_gran_master(int(mensaje["valor"]))
+        elif tipo == "blackout":
+            m.poner_blackout(bool(mensaje["valor"]))
+        elif tipo == "todo_a_cero":
+            m.todo_a_cero()
+        elif tipo == "prueba":
+            if mensaje.get("activa"):
+                m.iniciar_prueba(int(mensaje.get("primero", 1)), int(mensaje.get("ultimo", 16)),
+                                 float(mensaje.get("periodo", 2.0)))
+            else:
+                m.detener_prueba()
+        elif tipo == "patch_cambiar":
+            cambios = {k: mensaje[k] for k in ("nombre", "direccion") if k in mensaje}
+            if "direccion" in cambios:
+                cambios["direccion"] = int(cambios["direccion"])
+            try:
+                self.patch.cambiar(int(mensaje["numero"]), **cambios)
+            except PatchInvalido as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            self._actualizar_patch()
+            self.guardar_show()
+        elif tipo in ("escena_activar", "escena_detener", "tempo_tap", "escena_ajustes",
+                      "cola_guardar", "cola_reproducir", "cola_detener", "cola_siguiente"):
+            r = self.reproductor
+            try:
+                if tipo == "escena_activar":
+                    r.detener_cola()
+                    r.activar(str(mensaje["nombre"]))
+                elif tipo == "escena_detener":
+                    r.detener_cola()
+                    r.detener()
+                elif tipo == "tempo_tap":
+                    r.bpm_auto = False                  # el TAP manda: se apaga el automático
+                    r.tocar_tempo()
+                    self._guardar_escenas()
+                elif tipo == "escena_ajustes":
+                    if "bpm" in mensaje:
+                        r.bpm = max(40.0, min(220.0, float(mensaje["bpm"])))
+                    if "velocidad" in mensaje:
+                        r.velocidad = max(0.25, min(4.0, float(mensaje["velocidad"])))
+                    if "fundido" in mensaje:
+                        r.fundido = max(0.0, min(20.0, float(mensaje["fundido"])))
+                    self._guardar_escenas()
+                elif tipo == "cola_guardar":
+                    r.poner_cola(list(mensaje["cola"]), bool(mensaje.get("bucle", True)))
+                    self._guardar_escenas()
+                elif tipo == "cola_reproducir":
+                    r.reproducir_cola(int(mensaje.get("desde", 0)))
+                elif tipo == "cola_detener":
+                    r.detener_cola()
+                elif tipo == "cola_siguiente":
+                    r.siguiente()
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            await self.difundir({"tipo": "escenas", "escenas": r.estado()})
+            return
+        elif tipo in ("ejecutor_presionar", "ejecutor_soltar", "ejecutor_nivel", "ejecutor_config",
+                      "ejecutor_capturar", "ejecutor_vaciar"):
+            ej = self.ejecutores
+            try:
+                n = int(mensaje["numero"])
+                if tipo == "ejecutor_presionar":
+                    e = ej.presionar(n)
+                    if e.tipo == "escena" and e.datos.get("nombre"):
+                        self.reproductor.detener_cola()
+                        self.reproductor.activar(e.datos["nombre"])
+                        e.activo = False
+                        await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+                    elif e.modo == "flash" and e.activo:
+                        self._ejecutores_de.setdefault(origen, set()).add(n)
+                elif tipo == "ejecutor_soltar":
+                    ej.soltar(n)
+                    self._ejecutores_de.get(origen, set()).discard(n)
+                elif tipo == "ejecutor_nivel":
+                    ej.configurar(n, nivel=int(mensaje["nivel"]))
+                elif tipo == "ejecutor_config":
+                    ej.configurar(n, nombre=mensaje.get("nombre"), tipo=mensaje.get("tipo_ejecutor"),
+                                  modo=mensaje.get("modo"), datos=mensaje.get("datos"))
+                elif tipo == "ejecutor_capturar":
+                    canales = dict(self._prog_canales)
+                    if mensaje.get("origen") == "salida" or not canales:
+                        salida = m.salida()
+                        canales = {e["direccion"] + i: salida[e["direccion"] - 1 + i]
+                                   for e in self._resumen if e["perfil"] for i in range(e["cantidad"])}
+                    ej.configurar(n, tipo="look", datos={"canales": canales},
+                                  nombre=mensaje.get("nombre") or ej.ejecutor(n).nombre or f"Look {n}")
+                elif tipo == "ejecutor_vaciar":
+                    ej.vaciar(n)
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            if tipo in ("ejecutor_config", "ejecutor_capturar", "ejecutor_vaciar", "ejecutor_nivel"):
+                self.show["ejecutores"] = ej.a_lista()
+                if tipo != "ejecutor_nivel":
+                    self.guardar_show()
+            # también a la ventana que lo mandó: el cambio puede venir del controlador MIDI
+            await self.difundir({"tipo": "ejecutores", "ejecutores": ej.estado()})
+            return
+        elif tipo in ("deshacer", "version_restaurar", "versiones_lista"):
+            try:
+                if tipo == "deshacer":
+                    self.deshacer()
+                elif tipo == "version_restaurar":
+                    self.restaurar(str(mensaje["archivo"]))
+            except (ValueError, KeyError, OSError, PatchInvalido, EscenarioInvalido) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            await origen.send_str(json.dumps({"tipo": "versiones", "lista": self.versiones()}))
+            if tipo == "versiones_lista":
+                return
+            await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+            await self.difundir({"tipo": "ejecutores", "ejecutores": self.ejecutores.estado()})
+        elif tipo in ("paleta_guardar", "paleta_aplicar", "paleta_borrar"):
+            try:
+                if tipo == "paleta_guardar":
+                    self.guardar_paleta(str(mensaje.get("nombre", "")), str(mensaje["tipo_paleta"]), mensaje["numeros"])
+                elif tipo == "paleta_aplicar":
+                    self.aplicar_paleta(str(mensaje["nombre"]), mensaje["numeros"])
+                    await self.difundir({"tipo": "programador", "programador": self.programador})
+                    return
+                else:
+                    self.show["paletas"] = [p for p in self.show.get("paletas", []) if p["nombre"] != mensaje["nombre"]]
+                    self.guardar_show()
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            await self.difundir({"tipo": "paletas", "paletas": self.show.get("paletas", [])})
+            return
+        elif tipo == "perfil_importar":
+            try:
+                perfil = importar_perfil(str(mensaje.get("archivo", "")), str(mensaje["contenido"]))
+            except (ValueError, KeyError, ET.ParseError, json.JSONDecodeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se pudo importar: {exc}"}))
+                return
+            await origen.send_str(json.dumps({"tipo": "perfil_importado", "perfil": perfil}))
+            return
+        elif tipo in ("propia_cargar_programador", "propia_duplicar"):
+            try:
+                e = self.reproductor.propia(mensaje["nombre"])
+                i = int(mensaje["indice"])
+                if not 0 <= i < len(e.pasos):
+                    raise ValueError("ese paso no existe")
+                if tipo == "propia_duplicar":
+                    e.pasos.insert(i + 1, dict(e.pasos[i], valores=list(e.pasos[i]["valores"])))
+                    self.show["mis_escenas"] = self.reproductor.propias_a_dict()
+                    self.guardar_show()
+                    await self.difundir({"tipo": "escenas", "escenas": self.reproductor.estado()})
+                else:
+                    self.cargar_paso_en_programador(e.nombre, i)
+                    await self.difundir({"tipo": "programador", "programador": self.programador})
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+            return
+        elif tipo == "midi_guardar":
+            mapa = []
+            for x in list(mensaje.get("mapa", []))[:512]:
+                try:
+                    tipo_midi = x["tipo"] if x["tipo"] in ("cc", "nota") else None
+                    if tipo_midi is None:
+                        continue
+                    mapa.append({"tipo": tipo_midi, "canal": max(0, min(15, int(x["canal"]))),
+                                 "numero": max(0, min(127, int(x["numero"]))), "destino": str(x["destino"])[:60]})
+                except (KeyError, ValueError, TypeError):
+                    continue
+            self.show["midi"] = {"mapa": mapa, "plantilla": str(mensaje.get("plantilla", ""))[:30]}
+            self.guardar_show()
+            await self.difundir({"tipo": "midi", "midi": self.show["midi"]})
+            return
+        elif tipo in ("prog_poner", "prog_color", "prog_limpiar"):
+            try:
+                if tipo == "prog_poner":
+                    self.prog_poner(mensaje["numeros"], str(mensaje["atributo"]), float(mensaje["valor"]),
+                                    str(mensaje.get("celda", "*")))
+                elif tipo == "prog_color":
+                    self.prog_color(mensaje["numeros"], int(mensaje["r"]), int(mensaje["g"]), int(mensaje["b"]))
+                else:
+                    self.prog_limpiar(mensaje.get("numeros"))
+            except (ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            await self.difundir({"tipo": "programador", "programador": self.programador})
+            return
+        elif tipo in ("tempo_auto", "tempo_modo"):
+            r = self.reproductor
+            if tipo == "tempo_modo":
+                r.bpm_auto = bool(mensaje.get("auto"))
+            elif r.bpm_auto:
+                try:
+                    r.sincronizar(float(mensaje["bpm"]), float(mensaje.get("desde_golpe", 0)),
+                                  float(mensaje.get("confianza", 1)))
+                except (ValueError, KeyError, TypeError):
+                    return
+            await self.difundir({"tipo": "escenas", "escenas": r.estado()})
+            return
+        elif tipo in ("propia_crear", "propia_grabar", "propia_paso", "propia_cargar", "propia_borrar"):
+            r = self.reproductor
+            try:
+                if tipo == "propia_crear":
+                    r.propia(mensaje["nombre"], crear=True)
+                elif tipo == "propia_borrar":
+                    nombre = r.propia(mensaje["nombre"]).nombre
+                    if r.activa is not None and r.activa.nombre == nombre:
+                        r.detener()
+                    del r.propias[nombre]
+                    r.poner_cola([x for x in r.cola if x["nombre"] != nombre], r.bucle)
+                elif tipo == "propia_grabar":
+                    e = r.propia(mensaje["nombre"], crear=True)
+                    # «faders»: lo que armaste a mano · «salida»: foto de lo que sale ahora
+                    valores = list(m.faders() if mensaje.get("origen", "faders") == "faders" else m.salida())
+                    paso = limpiar_paso({"valores": valores, "duracion": mensaje.get("duracion", 2),
+                                         "fundido": mensaje.get("fundido", 0.5)})
+                    indice = mensaje.get("reemplazar")
+                    if indice is not None and 0 <= int(indice) < len(e.pasos):
+                        e.pasos[int(indice)] = paso
+                    else:
+                        e.pasos.append(paso)
+                elif tipo == "propia_paso":
+                    e = r.propia(mensaje["nombre"])
+                    i = int(mensaje["indice"])
+                    if not 0 <= i < len(e.pasos):
+                        raise ValueError("ese paso no existe")
+                    if mensaje.get("borrar"):
+                        e.pasos.pop(i)
+                    else:
+                        if "duracion" in mensaje or "fundido" in mensaje:
+                            e.pasos[i] = limpiar_paso({**e.pasos[i], **{k: mensaje[k] for k in ("duracion", "fundido")
+                                                                        if k in mensaje}})
+                        mover = int(mensaje.get("mover", 0))
+                        j = i + mover
+                        if mover and 0 <= j < len(e.pasos):
+                            e.pasos[i], e.pasos[j] = e.pasos[j], e.pasos[i]
+                elif tipo == "propia_cargar":
+                    e = r.propia(mensaje["nombre"])
+                    valores = e.pasos[int(mensaje["indice"])]["valores"]
+                    for canal, v in enumerate(valores, start=1):
+                        m.poner_canal(canal, v)
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            self.show["mis_escenas"] = r.propias_a_dict()
+            self._guardar_escenas()
+            await self.difundir({"tipo": "escenas", "escenas": r.estado()})
+            if tipo == "propia_cargar":
+                await self.difundir(self.estado_completo())
+            return
+        elif tipo in ("patch_agregar", "patch_quitar", "perfil_guardar"):
+            try:
+                if tipo == "patch_agregar":
+                    self.agregar_equipo(str(mensaje.get("nombre", "")), str(mensaje["perfil"]),
+                                        str(mensaje["modo"]), mensaje.get("direccion"))
+                elif tipo == "patch_quitar":
+                    self.quitar_equipo(int(mensaje["numero"]))
+                else:
+                    self.guardar_perfil(str(mensaje["clave"]), mensaje["perfil"])
+            except (PerfilInvalido, PatchInvalido, EscenarioInvalido, ValueError, KeyError, TypeError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc.args[0] if exc.args else exc)}))
+                return
+            if tipo == "perfil_guardar":
+                await origen.send_str(json.dumps({"tipo": "aviso", "texto": "Tipo de luz guardado",
+                                                  "clave": mensaje["clave"]}))
+        elif tipo == "perfil_leer":
+            try:
+                crudo = self.leer_perfil_crudo(str(mensaje["clave"]))
+            except (ValueError, OSError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            await origen.send_str(json.dumps({"tipo": "perfil", "clave": mensaje["clave"], "perfil": crudo}))
+            return
+        elif tipo == "mapeo_guardar":
+            try:
+                self.guardar_mapeo(int(mensaje["numero"]), mensaje["clave"], mensaje["perfil"], mensaje["modo"])
+            except (PerfilInvalido, PatchInvalido, ValueError, KeyError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se guardó el perfil: {exc}"}))
+                return
+            await origen.send_str(json.dumps({"tipo": "aviso", "texto": "Perfil guardado: la luz ya está en el patch"}))
+        elif tipo in ("escenografia_aplicar", "escenografia_guardar", "escenografia_borrar"):
+            guardadas = self.show.setdefault("escenografias", {})
+            nombre = str(mensaje.get("nombre", "")).strip()[:40]
+            try:
+                if not nombre:
+                    raise ValueError("falta el nombre de la escenografía")
+                if tipo == "escenografia_guardar":
+                    guardadas[nombre] = self.show.get("escenario")
+                elif tipo == "escenografia_borrar":
+                    guardadas.pop(nombre, None)
+                else:
+                    base = guardadas.get(nombre) or escenografias_base().get(nombre)
+                    if base is None:
+                        raise ValueError(f"no existe la escenografía «{nombre}»")
+                    self.show["escenario"] = aplicar_escenografia(self.show.get("escenario") or {}, base)
+            except (EscenarioInvalido, ValueError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            self.guardar_show()
+        elif tipo == "escenario_guardar":
+            try:
+                self.show["escenario"] = validar_escenario(mensaje["escenario"])
+            except EscenarioInvalido as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+                return
+            self.guardar_show()
+        elif tipo in ("grupo_guardar", "grupo_borrar"):
+            grupos = list(self.show.get("grupos", []))
+            if tipo == "grupo_borrar":
+                nombre = str(mensaje.get("nombre", "")).lower()
+                grupos = [g for g in grupos if g["nombre"].lower() != nombre]
+            else:
+                try:
+                    grupo = validar_grupo(mensaje.get("nombre"), mensaje.get("numeros"),
+                                          {e.numero for e in self.patch.equipos})
+                    grupos = guardar_grupo(grupos, grupo)
+                except (ValueError, TypeError) as exc:
+                    await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se guardó el grupo: {exc}"}))
+                    return
+            self.show["grupos"] = grupos
+            self.guardar_show()
+        elif tipo == "conexion_listar":
+            info = await asyncio.get_running_loop().run_in_executor(None, self.info_conexion)
+            await origen.send_str(json.dumps(info))
+            return
+        elif tipo == "conexion_cambiar":
+            pedido = {k: mensaje[k] for k in ("salida", "puerto_bt", "puerto_usb") if k in mensaje}
+            try:
+                await self.cambiar_salida(pedido)
+            except (ValueError, OSError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": f"No se cambió la salida: {exc}"}))
+                return
+            info = await asyncio.get_running_loop().run_in_executor(None, self.info_conexion)
+            await self.difundir(info)
+        elif tipo == "conexion_windows":
+            try:
+                puertos.abrir_en_windows(str(mensaje.get("que", "")))
+            except (ValueError, OSError) as exc:
+                await origen.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+            return
+        elif tipo == "tasa" and hasattr(self.salida, "poner_tasa"):
+            self.salida.poner_tasa(int(mensaje["valor"]))
+            self.config["tasa"] = normalizar_config({**self.config, "tasa": int(mensaje["valor"])})["tasa"]
+            if self.ruta_config is not None:
+                guardar_json(self.ruta_config, self.config)
+        else:
+            return
+        await self.difundir(self.estado_completo())
+
+    # ------------------------------------------------------------------- rutas
+
+    async def ws(self, peticion: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=10)
+        await ws.prepare(peticion)
+        self.clientes.add(ws)
+        await ws.send_str(json.dumps(self.estado_completo()))
+        async for msg in ws:
+            if msg.type == WSMsgType.TEXT:
+                try:
+                    await self.atender(json.loads(msg.data), ws)
+                except (ValueError, KeyError, TypeError) as exc:
+                    await ws.send_str(json.dumps({"tipo": "error", "texto": str(exc)}))
+        self.clientes.discard(ws)
+        for canal in self._flashes_de.pop(ws, ()):   # pantalla cerrada con flash apretado
+            self.motor.poner_flash(canal, False)
+        for n in self._ejecutores_de.pop(ws, ()):    # ídem con un ejecutor en flash
+            self.ejecutores.soltar(n)
+        return ws
+
+    async def vigilar_wifi(self, _app) -> None:
+        """Avisa si el Wi-Fi está conectado en 2,4 GHz: en esta PC comparte chip y antena
+        con el Bluetooth y le corta el enlace a la interfaz (comprobado 2026-12-18:
+        con el Wi-Fi apagado funciona sin cortes).
+        Sólo si el Bluetooth que se usa es el de adentro de la PC: un adaptador USB
+        externo tiene su propia radio (pedido del usuario 2026-12-18)."""
+        bucle = asyncio.get_running_loop()
+        radios, revisado = [], 0.0
+        while True:
+            if "Bluetooth" in self.salida.nombre and time.monotonic() - revisado > 60:
+                radios = await bucle.run_in_executor(None, puertos.radios_bluetooth)
+                revisado = time.monotonic()
+                self.radios_bluetooth = radios
+            if "Bluetooth" in self.salida.nombre and radios and not any(r["interna"] for r in radios):
+                if self.wifi_24:
+                    self.wifi_24 = False
+                    await self.difundir({"tipo": "wifi", "wifi_24": False})
+                await asyncio.sleep(15)
+                continue
+            if "Bluetooth" not in self.salida.nombre:      # con USB o sin salida no importa
+                if self.wifi_24:
+                    self.wifi_24 = False
+                    await self.difundir({"tipo": "wifi", "wifi_24": False})
+                await asyncio.sleep(5)
+                continue
+            try:
+                proceso = await asyncio.create_subprocess_exec(
+                    "netsh", "wlan", "show", "interfaces",
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                texto = (await proceso.communicate())[0].decode("cp850", errors="ignore")
+                # sólo importa con la interfaz Bluetooth (la USB por cable no usa la radio)
+                nuevo = wifi_en_24(texto) and "Bluetooth" in self.salida.nombre
+            except Exception:
+                nuevo = False
+            if nuevo != self.wifi_24:
+                self.wifi_24 = nuevo
+                await self.difundir({"tipo": "wifi", "wifi_24": nuevo})
+            await asyncio.sleep(15)
+
+    async def refrescar(self, _app) -> None:
+        """Manda a las pantallas la salida real y el estado de la interfaz."""
+        vueltas = 0
+        while True:
+            await asyncio.sleep(REFRESCO_PANTALLA)
+            if not self.clientes:
+                continue
+            try:
+                mensaje = {"tipo": "salida", "valores": list(self.motor.salida())}
+                vueltas += 1
+                if vueltas % 10 == 0:
+                    mensaje["interfaz"] = self.salida.estado()
+                    mensaje["escenas"] = self.reproductor.estado()     # cola: escena y tiempo restante
+                await self.difundir(mensaje)
+            except Exception:                  # nunca dejar de refrescar por un error suelto
+                logging.getLogger("controldmx.enlace").exception("error al refrescar pantallas")
+
+    def aplicacion(self) -> web.Application:
+        @web.middleware
+        async def sin_cache(request, handler):
+            # Que el navegador no use archivos viejos de la pantalla después de una actualización
+            respuesta = await handler(request)
+            if request.path == "/" or request.path.startswith("/web/"):
+                respuesta.headers["Cache-Control"] = "no-cache"
+            return respuesta
+
+        app = web.Application(middlewares=[sin_cache])
+
+        async def cerrar(peticion: web.Request) -> web.Response:
+            # sólo desde esta PC (el lanzador, al cerrar la ventana): nunca desde la red
+            if peticion.remote not in ("127.0.0.1", "::1"):
+                raise web.HTTPForbidden(text="sólo desde esta PC")
+            self.cierre.set()
+            return web.Response(text="cerrando")
+
+        app.router.add_post("/cerrar", cerrar)
+        app.router.add_get("/ws", self.ws)
+        app.router.add_get("/", lambda _p: web.FileResponse(RUTA_WEB / "index.html"))
+        app.router.add_static("/web/", RUTA_WEB)
+
+        async def al_iniciar(app):
+            self.salida.iniciar()
+            app["refresco"] = asyncio.create_task(self.refrescar(app))
+            app["wifi"] = asyncio.create_task(self.vigilar_wifi(app))
+
+        async def al_cerrar(app):
+            app["refresco"].cancel()
+            app["wifi"].cancel()
+            for ws in list(self.clientes):
+                await ws.close()
+            await asyncio.get_running_loop().run_in_executor(None, self.salida.cerrar)
+
+        app.on_startup.append(al_iniciar)
+        app.on_cleanup.append(al_cerrar)
+        return app

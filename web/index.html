@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ControlDMX</title>
+<link rel="icon" type="image/png" href="/web/icono.png">
+<meta name="theme-color" content="#14161b">
+<link rel="stylesheet" href="/web/consola.css">
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="haz" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ffe2b8"/><stop offset="1" stop-color="#ffe2b8" stop-opacity="0"/>
+      </linearGradient></defs>
+      <path d="M11 12 L31 4 L31 28 L11 20 Z" fill="url(#haz)" opacity=".55"/>
+      <rect x="2" y="9" width="10" height="14" rx="3" fill="#2b2f38" stroke="#4a505c"/>
+      <circle cx="11" cy="16" r="3.2" fill="#ffd39c"/>
+    </svg>
+    <span>Control<b>DMX</b></span>
+  </div>
+
+  <nav class="segmentos vistas" id="vistas">
+    <button data-v="escenas">Escenas</button><button data-v="programador">Programador</button><button data-v="canales">Canales</button><button data-v="escenario">Escenario 3D</button><button data-v="patch">Patch</button><button data-v="biblioteca">Biblioteca</button><button data-v="monitor">Monitor</button>
+  </nav>
+
+  <div class="estado clicable" id="estado" role="button" tabindex="0" title="Conexión: elegir la interfaz y el puerto">
+    <span class="led" id="led"></span>
+    <span id="interfaz-nombre">Conectando…</span>
+    <span class="medida" id="interfaz-medida"></span>
+  </div>
+
+  <div class="control" title="Actualizaciones por segundo hacia la interfaz">
+    <span class="rotulo">Velocidad</span>
+    <div class="segmentos" id="tasas"></div>
+  </div>
+
+  <button class="tecla" id="prueba"><span class="led"></span>Prueba de fundido</button>
+  <button class="tecla" id="midi-abrir" title="Controlador MIDI"><span class="led" id="midi-led"></span>MIDI</button>
+  <button class="tecla" id="deshacer" title="Deshacer el último cambio guardado (Ctrl+Z)">↶ Deshacer</button>
+  <button class="tecla" id="versiones-abrir" title="Volver a una versión anterior del show">Versiones</button>
+
+  <div class="aviso" id="aviso" role="status"></div>
+  <button class="tecla redonda" id="atajos-abrir" title="Atajos de teclado (?)" aria-label="Atajos de teclado">?</button>
+  <div class="reloj" id="reloj"></div>
+</header>
+
+<dialog class="mapeo atajos-dialogo" id="atajos" aria-labelledby="atajos-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Ayuda</div><h2 id="atajos-titulo">Atajos de teclado</h2></div>
+    <button class="tecla" id="atajos-cerrar">Cerrar</button>
+  </header>
+  <div class="atajos-cuerpo">
+    <section>
+      <h3>En vivo</h3>
+      <dl>
+        <dt><kbd>B</kbd></dt><dd>Apagón general (prende / apaga)</dd>
+        <dt><kbd>1</kbd> … <kbd>8</kbd></dt><dd>Ejecutores: mantener = flash, o prende / apaga según cómo esté armado</dd>
+        <dt><kbd>T</kbd></dt><dd>Marcar el tempo (en Escenas)</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Pantallas</h3>
+      <dl>
+        <dt><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>7</kbd></dt><dd>Escenas · Programador · Canales · Escenario 3D · Patch · Biblioteca · Monitor</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / siguiente de canales (en Canales)</dd>
+        <dt><kbd>?</kbd> o <kbd>F1</kbd></dt><dd>Esta ayuda</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Edición</h3>
+      <dl>
+        <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Deshacer el último cambio guardado</dd>
+        <dt>Ruedita del mouse</dt><dd>Sobre un fader de Canales o una barra del Programador: sube o baja de a 1 (en Canales, con <kbd>Shift</kbd> de a 10)</dd>
+        <dt><kbd>Inicio</kbd> <kbd>Fin</kbd></dt><dd>Fader elegido a fondo / a cero</dd>
+      </dl>
+    </section>
+    <p class="ayuda">Mientras escribís en un cuadro de texto, las teclas escriben: los atajos no se disparan.</p>
+  </div>
+</dialog>
+
+<div class="alerta-wifi" id="alerta-wifi" role="alert" hidden>
+  <b>Wi-Fi prendido en 2,4 GHz:</b> le corta la señal a la interfaz Bluetooth de las luces.
+  Para el show, apagá el Wi-Fi (el Bluetooth queda prendido). La consola no necesita internet.
+</div>
+
+<div class="alerta-wifi" id="alerta-laser" role="alert" hidden></div>
+
+<main class="cuerpo" id="vista-patch" hidden>
+  <section class="patch">
+    <div class="patch-cabecera">
+      <div>
+        <div class="rotulo">Show</div>
+        <h1 id="show-nombre">—</h1>
+      </div>
+      <div class="patch-totales" id="patch-totales"></div>
+    </div>
+    <div class="mapa" id="mapa" aria-label="Mapa de canales DMX"></div>
+    <form class="agregar-luz" id="agregar-luz">
+      <h3>Agregar luz</h3>
+      <label class="campo">Tipo de luz<select id="nueva-perfil"></select></label>
+      <label class="campo">Modo<select id="nueva-modo"></select></label>
+      <label class="campo">Nombre<input id="nueva-nombre" placeholder="Ej.: PAR 3" maxlength="40"></label>
+      <label class="campo">Dirección (vacío = la primera libre)<input id="nueva-direccion" type="number" min="1" max="512"></label>
+      <button class="tecla" type="submit">+ Agregar</button>
+    </form>
+    <div class="fichas" id="fichas"></div>
+  </section>
+</main>
+
+<main class="cuerpo columna" id="vista-programador" hidden>
+  <section class="editor-escena" id="editor-escena"></section>
+  <section class="programador" id="prog-principal"></section>
+</main>
+
+<main class="cuerpo" id="vista-monitor" hidden>
+  <section class="monitor">
+    <div class="monitor-cabecera">
+      <div><div class="rotulo">Salida DMX en vivo</div><h2 id="mon-salida">—</h2></div>
+      <div class="patch-totales" id="mon-totales"></div>
+    </div>
+    <canvas id="mon-grafico" height="70" aria-label="Paquetes por segundo de los últimos dos minutos"></canvas>
+    <div class="mon-grilla" id="mon-grilla"></div>
+    <p class="ayuda">Tocá un canal para probarlo: se abre en Canales con su fader.</p>
+  </section>
+</main>
+
+<main class="cuerpo" id="vista-biblioteca" hidden>
+  <aside class="bib-lista">
+    <h3>Tipos de luz</h3>
+    <div id="bib-tipos"></div>
+    <button class="tecla" id="bib-nuevo">+ Nuevo tipo de luz</button>
+    <label class="tecla bib-importar">Importar QLC+ / OFL…<input type="file" id="bib-importar" accept=".qxf,.json" hidden></label>
+    <p class="ayuda">Acepta perfiles .qxf de QLC+ y .json de Open Fixture Library (open-fixture-library.org).</p>
+  </aside>
+  <section class="bib-editor" id="bib-editor">
+    <div class="bib-vacio">Elegí un tipo de luz para ver y cambiar sus canales, o creá uno nuevo.</div>
+  </section>
+</main>
+
+<main class="cuerpo" id="vista-escenas" hidden>
+  <section class="escenas">
+    <div class="escenas-controles">
+      <div class="tempo">
+        <div><div class="rotulo">Tempo</div><b id="bpm">120</b><span>BPM</span></div>
+        <button class="tecla tap" id="tap">TAP</button>
+      </div>
+      <div class="tempo-auto">
+        <button class="tecla" id="bpm-auto" title="Escucha la música y sigue el tempo y los golpes"><span class="led"></span>BPM automático</button>
+        <select id="bpm-entrada" aria-label="Entrada de audio"><option value="">Micrófono / entrada por defecto</option></select>
+        <div class="nivel-audio" aria-hidden="true"><div id="bpm-nivel"></div></div>
+        <span class="rotulo" id="bpm-estado"></span>
+      </div>
+      <label class="control-esc">Velocidad <input type="range" id="esc-velocidad" min="0.25" max="3" step="0.05"><output id="esc-velocidad-v"></output></label>
+      <label class="control-esc">Fundido <input type="range" id="esc-fundido" min="0" max="10" step="0.5"><output id="esc-fundido-v"></output></label>
+      <div class="en-vivo"><span class="rotulo">En vivo</span><strong id="esc-activa">Sin escena</strong></div>
+      <button class="tecla" id="esc-apagar">Quitar escena</button>
+    </div>
+    <section class="mis-escenas">
+      <header><h3>Mis escenas</h3><span>Armá las luces (en Canales o con una escena andando) y grabá cada paso</span></header>
+      <div class="grabador">
+        <label class="campo">Escena<input id="propia-nombre" list="propias-lista" placeholder="Nombre, ej.: Entrada novios" maxlength="40"></label>
+        <datalist id="propias-lista"></datalist>
+        <label class="campo corto">Dura (s)<input id="propia-duracion" type="number" min="0.1" step="0.5" value="4"></label>
+        <label class="campo corto">Fundido (s)<input id="propia-fundido" type="number" min="0" step="0.5" value="1"></label>
+        <button class="tecla grabar" id="grabar-faders" title="Graba lo que tenés en los faders de Canales">● Grabar paso (faders)</button>
+        <button class="tecla grabar" id="grabar-salida" title="Saca una foto de lo que está saliendo ahora (por ejemplo, un momento de otra escena)">● Foto de la salida</button>
+        <button class="tecla" id="limpiar-faders" title="Pone todos los faders en 0 (mandan sobre las escenas)">Limpiar faders</button>
+      </div>
+      <div class="propias" id="propias"></div>
+    </section>
+    <div class="energias" id="energias"></div>
+  </section>
+  <aside class="cola">
+    <div class="cola-cabecera">
+      <h3>Cola</h3>
+      <label class="bucle"><input type="checkbox" id="cola-bucle"> En bucle</label>
+    </div>
+    <div class="cola-botones">
+      <button class="tecla" id="cola-play">▶ Reproducir</button>
+      <button class="tecla" id="cola-stop">■ Parar</button>
+      <button class="tecla" id="cola-sig">Siguiente ⏭</button>
+    </div>
+    <div class="cola-lista" id="cola-lista"></div>
+    <div class="cola-pie">
+      <label class="campo">Duración por escena (s)<input type="number" id="cola-duracion" min="5" max="3600" value="60"></label>
+      <button class="tecla" id="cola-vaciar">Vaciar cola</button>
+    </div>
+  </aside>
+</main>
+
+<main class="cuerpo" id="vista-escenario" hidden>
+  <section class="escena">
+    <div class="lienzo" id="lienzo">
+      <div class="rotulos-3d" id="rotulos-3d"></div>
+      <div class="escena-barra">
+        <div class="segmentos" id="camaras">
+          <button data-c="publico">Público</button><button data-c="planta">Planta</button>
+          <button data-c="escenario">Desde el escenario</button>
+        </div>
+        <div class="segmentos" id="modo-3d" title="Show: como en el evento · Diseño: sala iluminada para armar">
+          <button data-modo="show">Show</button><button data-modo="diseno">Diseño</button>
+        </div>
+        <label class="humo">Humo <input type="range" id="humo" min="0" max="100"></label>
+        <button class="tecla" id="ventana-3d" title="Abrir el 3D en otra ventana (segundo monitor)">Ventana aparte ↗</button>
+      </div>
+      <div class="escena-cargando" id="escena-cargando">Preparando el escenario…</div>
+      <div class="medida-3d" id="medida-3d" hidden></div>
+    </div>
+    <aside class="armado" id="armado" aria-label="Panel del escenario">
+      <div class="segmentos panel-3d" id="panel-3d">
+        <button data-p="programar">Programar luces</button><button data-p="armar">Armar el lugar</button>
+      </div>
+      <div class="programador en-3d" id="prog-3d"></div>
+      <div id="armado-contenido" hidden></div>
+    </aside>
+  </section>
+</main>
+
+<main class="cuerpo" id="vista-canales">
+  <section class="banco">
+    <div class="banco-cabecera">
+      <div class="titulo-banco">
+        <span class="rotulo">Canales</span>
+        <strong id="rango"></strong>
+      </div>
+      <div class="paginador">
+        <button class="tecla chica" id="anterior" aria-label="Banco anterior">‹</button>
+        <div class="paginas" id="paginas"></div>
+        <button class="tecla chica" id="siguiente" aria-label="Banco siguiente">›</button>
+      </div>
+      <div class="unidades segmentos" id="unidades">
+        <button data-u="pct">%</button><button data-u="dmx">DMX</button>
+      </div>
+    </div>
+    <div class="faders" id="faders"></div>
+  </section>
+
+  <aside class="maestros">
+    <div class="tira maestro">
+      <div class="lectura" id="gm-lectura">FL</div>
+      <div class="fader" id="gran-master"></div>
+      <div class="nombre">Gran master</div>
+    </div>
+    <div class="teclas-maestras">
+      <button class="tecla grande peligro" id="blackout"><span class="led"></span>Blackout</button>
+      <button class="tecla grande" id="todo-cero"><span class="led"></span>Todo a cero</button>
+    </div>
+  </aside>
+</main>
+
+<footer class="ejecutores" id="ejecutores">
+  <button class="ejec-plegar" id="ejec-plegar" title="Mostrar u ocultar los ejecutores">Ejecutores ▾</button>
+  <div class="ejec-fila" id="ejec-fila"></div>
+</footer>
+
+<dialog class="mapeo ejec-dialogo" id="ejec-dialogo" aria-labelledby="ejec-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Ejecutor</div><h2 id="ejec-titulo">—</h2></div>
+    <button class="tecla" id="ejec-cerrar">Cerrar</button>
+  </header>
+  <div class="ejec-editor" id="ejec-editor"></div>
+</dialog>
+
+<dialog class="mapeo conexion-dialogo" id="conexion-dialogo" aria-labelledby="conexion-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Salida a las luces</div><h2 id="conexion-titulo">Conexión</h2></div>
+    <button class="tecla" id="conexion-cerrar">Cerrar</button>
+  </header>
+  <div class="conexion-cuerpo" id="conexion-cuerpo"><div class="ayuda">Buscando puertos…</div></div>
+</dialog>
+
+<dialog class="mapeo versiones-dialogo" id="versiones-dialogo" aria-labelledby="versiones-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Show</div><h2 id="versiones-titulo">Versiones guardadas</h2></div>
+    <button class="tecla" id="versiones-cerrar">Cerrar</button>
+  </header>
+  <p class="ayuda" style="padding:0 22px">Cada cambio se guarda solo. Volver a una versión también queda guardado, así que se puede rehacer.</p>
+  <div class="versiones-lista" id="versiones-lista"></div>
+</dialog>
+
+<dialog class="mapeo midi-dialogo" id="midi-dialogo" aria-labelledby="midi-titulo">
+  <header class="mapeo-cabecera">
+    <div><div class="rotulo">Controlador</div><h2 id="midi-titulo">MIDI</h2></div>
+    <button class="tecla" id="midi-cerrar">Cerrar</button>
+  </header>
+  <div class="midi-cuerpo" id="midi-cuerpo"></div>
+</dialog>
+
+<dialog class="mapeo" id="mapeo" aria-labelledby="mapeo-titulo">
+  <header class="mapeo-cabecera">
+    <div>
+      <div class="rotulo">Asistente de mapeo</div>
+      <h2 id="mapeo-titulo">—</h2>
+    </div>
+    <button class="tecla" id="mapeo-cerrar" aria-label="Cerrar el asistente">Cerrar</button>
+  </header>
+  <div class="mapeo-pasos">
+    <p><b>1.</b> En la luz, poné el modo de canales y la dirección que figuran abajo.
+       <b>2.</b> Subí de a un canal y mirá qué hace la luz. <b>3.</b> Elegí la función y tildá «Probado».
+       Ojo: las cabezas giran de golpe, dejala donde no golpee nada.</p>
+  </div>
+  <div class="mapeo-datos">
+    <label class="campo">Canales del modo
+      <select id="mapeo-modo"><option value="15">15 canales</option><option value="21">21 canales</option></select></label>
+    <label class="campo">Dirección en la luz<input id="mapeo-direccion" readonly></label>
+    <button class="tecla" id="mapeo-candidata">Cargar tabla candidata (QLC+)</button>
+    <button class="tecla" id="mapeo-cero">Todo a cero</button>
+  </div>
+  <div class="mapeo-tabla" id="mapeo-filas"></div>
+  <footer class="mapeo-pie">
+    <span class="guardado" id="mapeo-estado"></span>
+    <button class="tecla grande-ancho" id="mapeo-guardar">Guardar perfil y usarlo</button>
+  </footer>
+</dialog>
+
+<script src="/web/consola.js"></script>
+<script src="/web/mapeo.js"></script>
+<script src="/web/escenas.js"></script>
+<script src="/web/biblioteca.js"></script>
+<script src="/web/programador.js"></script>
+<script src="/web/tempo.js"></script>
+<script src="/web/ejecutores.js"></script>
+<script src="/web/midi.js"></script>
+<script src="/web/extras.js"></script>
+<script src="/web/conexion.js"></script>
+<script type="importmap">{ "imports": { "three": "/web/vendor/three/three.module.min.js" } }</script>
+<script type="module" src="/web/escenario.js"></script>
+</body>
+</html>

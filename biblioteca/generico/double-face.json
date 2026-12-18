@@ -1,0 +1,124 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Double-Face Mini Moving Head",
+  "codigo": "",
+  "tipo": "cabeza_movil",
+  "fuente": "Mapeado con la luz real en ControlDMX (17/12/2026); punto de partida: perfil QLC+ Lixada 5LED Beam Wash Double Sides",
+  "fisico": {
+    "forma": "doble_cara",
+    "pan_grados": 540,
+    "tilt_grados": 190,
+    "apertura_grados": 6,
+    "apertura_wash_grados": 25,
+    "estimado": [
+      "pan_grados",
+      "tilt_grados",
+      "apertura_grados",
+      "apertura_wash_grados"
+    ]
+  },
+  "notas": [
+    "Mapeado probando canal por canal con la luz; los canales sin tramos se cargaron como 0–255.",
+    "En 15 canales las dos caras comparten el color."
+  ],
+  "modos": [
+    {
+      "nombre": "15 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "posicion.pan",
+          "nombre": "Pan"
+        },
+        {
+          "n": 2,
+          "atributo": "posicion.tilt",
+          "nombre": "Tilt"
+        },
+        {
+          "n": 3,
+          "atributo": "otro",
+          "nombre": "Tilt giro infinito"
+        },
+        {
+          "n": 4,
+          "atributo": "posicion.velocidad",
+          "nombre": "Velocidad XY"
+        },
+        {
+          "n": 5,
+          "atributo": "intensidad",
+          "nombre": "Intensidad"
+        },
+        {
+          "n": 6,
+          "atributo": "obturador",
+          "nombre": "Estrobo",
+          "rangos": [
+            { "desde": 0, "hasta": 10, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 11, "hasta": 255, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" }
+          ]
+        },
+        {
+          "n": 7,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 8,
+          "atributo": "color.verde",
+          "nombre": "Verde"
+        },
+        {
+          "n": 9,
+          "atributo": "color.azul",
+          "nombre": "Azul"
+        },
+        {
+          "n": 10,
+          "atributo": "color.blanco",
+          "nombre": "Blanco"
+        },
+        {
+          "n": 11,
+          "atributo": "efecto.programa",
+          "nombre": "Automático / sonido"
+        },
+        {
+          "n": 12,
+          "atributo": "otro",
+          "nombre": "Sensibilidad al sonido"
+        },
+        {
+          "n": 13,
+          "atributo": "color.macro",
+          "nombre": "Macro de color"
+        },
+        {
+          "n": 14,
+          "atributo": "efecto.velocidad",
+          "nombre": "Velocidad de la macro"
+        },
+        {
+          "n": 15,
+          "atributo": "control",
+          "nombre": "Reset",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 249,
+              "nombre": "Normal",
+              "tipo": "ninguno"
+            },
+            {
+              "desde": 250,
+              "hasta": 255,
+              "nombre": "Reiniciar",
+              "tipo": "reinicio"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

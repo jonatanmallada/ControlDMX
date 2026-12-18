@@ -1,0 +1,187 @@
+{
+  "fabricante": "Genérico",
+  "modelo": "Doble cabeza con láser y tira dorada",
+  "codigo": "",
+  "tipo": "cabeza_movil",
+  "fuente": "Manual impreso «Pequeñas instrucciones de doble cabeza para uso», sección 4 «Función del canal DMX (15/22 canales)» (fotos del usuario, 2026-12-17)",
+  "fisico": {
+    "cabezas": 2,
+    "caras_por_cabeza": 4,
+    "por_cabeza": "cubo que gira sobre su eje: 4 caras, cada una con lente LED RGBW y tira dorada de estrobo; láser por la cara lateral",
+    "medidas_cm": { "alto": 26, "ancho": 16, "fondo": 15 },
+    "peso_kg": 2.9,
+    "pan_grados": 360,
+    "tilt_grados": 360,
+    "apertura_grados": 8,
+    "laser_colores": ["rojo", "verde"],
+    "angulo_ejes_grados": 30,
+    "nota_ejes": "Sobre el plato del pan va un cuerpo de lados inclinados a ~60° (triángulo cortado arriba); cada cubo va en un lado y gira sobre un eje perpendicular a él, o sea ~30° sobre la horizontal. Usuario y fotos 2026-12-18.",
+    "estimado": ["pan_grados", "tilt_grados", "apertura_grados", "angulo_ejes_grados"],
+    "fuente_forma": "Foto «Detalles del producto» del usuario (2026-12-18)",
+    "nota": "Una base gira (eje X) y cada cabeza se inclina por su cuenta (Y1, Y2). Sin datos publicados de ángulos ni potencia: se completan al medir."
+  },
+  "notas": [
+    "Viene con control remoto; para la consola tiene que estar en modo DMX (menú del display).",
+    "Cada cabezal tiene 4 caras a 90°: siempre hay un haz hacia arriba, otro abajo, adelante y atrás. Con inclinación base 45° los haces quedan en X (uno a la pista).",
+    "En el modo de 15 canales las dos cabezas comparten color, láser y estrobo; sólo la inclinación es independiente. En 22 canales cada cabeza tiene lo suyo.",
+    "Canal de láser: el manual dice «0-9 Abrir». No está claro si con 0 el láser queda encendido o apagado: confirmarlo con la luz antes de usar el blackout como corte del láser.",
+    "Velocidad de movimiento (canal 4) va al revés de lo habitual: 0 = rápido, 255 = lento.",
+    "«Chang Liang» (常亮) en el manual quiere decir «encendido fijo»."
+  ],
+  "modos": [
+    {
+      "nombre": "15 canales",
+      "canales": [
+        { "n": 1, "atributo": "posicion.pan", "nombre": "Giro (eje X)" },
+        { "n": 2, "atributo": "posicion.tilt", "nombre": "Inclinación cabeza 1 (eje Y1)", "celda": "Cabeza 1" },
+        { "n": 3, "atributo": "posicion.tilt", "nombre": "Inclinación cabeza 2 (eje Y2)", "celda": "Cabeza 2" },
+        { "n": 4, "atributo": "posicion.velocidad", "nombre": "Velocidad de movimiento",
+          "nota": "0 = rápido, 255 = lento." },
+        { "n": 5, "atributo": "intensidad", "nombre": "Intensidad" },
+        {
+          "n": 6, "atributo": "obturador", "nombre": "Estrobo",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Sin estrobo", "tipo": "abierto" }
+          ]
+        },
+        { "n": 7, "atributo": "color.rojo", "nombre": "Rojo" },
+        { "n": 8, "atributo": "color.verde", "nombre": "Verde" },
+        { "n": 9, "atributo": "color.azul", "nombre": "Azul" },
+        { "n": 10, "atributo": "color.blanco", "nombre": "Blanco" },
+        {
+          "n": 11, "atributo": "laser.modo", "nombre": "Láser",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
+            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
+          ]
+        },
+        {
+          "n": 12, "atributo": "obturador", "nombre": "Tira dorada", "celda": "Tira dorada",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Apagada", "tipo": "cerrado" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Encendida fija", "tipo": "abierto" }
+          ]
+        },
+        {
+          "n": 13, "atributo": "color.macro", "nombre": "Macro de color",
+          "rangos": [
+            { "desde": 0, "hasta": 63, "nombre": "Ninguna", "tipo": "ninguno" },
+            { "desde": 64, "hasta": 127, "nombre": "Salto de color", "tipo": "programa" },
+            { "desde": 128, "hasta": 255, "nombre": "Degradado de color", "tipo": "programa" }
+          ]
+        },
+        {
+          "n": 14, "atributo": "efecto.programa", "nombre": "Movimiento automático",
+          "rangos": [
+            { "desde": 0, "hasta": 29, "nombre": "Ninguno", "tipo": "ninguno" },
+            { "desde": 30, "hasta": 99, "nombre": "Automático rápido", "tipo": "programa" },
+            { "desde": 100, "hasta": 149, "nombre": "Automático lento", "tipo": "programa" },
+            { "desde": 150, "hasta": 255, "nombre": "Automático por sonido", "tipo": "programa" }
+          ]
+        },
+        {
+          "n": 15, "atributo": "control", "nombre": "Reinicio",
+          "rangos": [
+            { "desde": 0, "hasta": 249, "nombre": "Normal", "tipo": "ninguno" },
+            { "desde": 250, "hasta": 255, "nombre": "Reiniciar (5 s)", "tipo": "reinicio" }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "22 canales",
+      "canales": [
+        { "n": 1, "atributo": "posicion.pan", "nombre": "Giro (eje X)" },
+        { "n": 2, "atributo": "posicion.tilt", "nombre": "Inclinación cabeza 1 (eje Y1)", "celda": "Cabeza 1" },
+        { "n": 3, "atributo": "posicion.tilt", "nombre": "Inclinación cabeza 2 (eje Y2)", "celda": "Cabeza 2" },
+        { "n": 4, "atributo": "posicion.velocidad", "nombre": "Velocidad de movimiento",
+          "nota": "0 = rápido, 255 = lento." },
+        { "n": 5, "atributo": "intensidad", "nombre": "Intensidad" },
+        {
+          "n": 6, "atributo": "obturador", "nombre": "Estrobo cabeza 1", "celda": "Cabeza 1",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Sin estrobo", "tipo": "abierto" }
+          ]
+        },
+        { "n": 7, "atributo": "color.rojo", "nombre": "Rojo cabeza 1", "celda": "Cabeza 1" },
+        { "n": 8, "atributo": "color.verde", "nombre": "Verde cabeza 1", "celda": "Cabeza 1" },
+        { "n": 9, "atributo": "color.azul", "nombre": "Azul cabeza 1", "celda": "Cabeza 1" },
+        { "n": 10, "atributo": "color.blanco", "nombre": "Blanco cabeza 1", "celda": "Cabeza 1" },
+        {
+          "n": 11, "atributo": "laser.modo", "nombre": "Láser cabeza 1", "celda": "Cabeza 1",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
+            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
+          ]
+        },
+        {
+          "n": 12, "atributo": "obturador", "nombre": "Tira dorada cabeza 1", "celda": "Tira dorada 1",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Apagada", "tipo": "cerrado" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Encendida fija", "tipo": "abierto" }
+          ]
+        },
+        {
+          "n": 13, "atributo": "obturador", "nombre": "Estrobo cabeza 2", "celda": "Cabeza 2",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Sin estrobo", "tipo": "abierto" }
+          ]
+        },
+        { "n": 14, "atributo": "color.rojo", "nombre": "Rojo cabeza 2", "celda": "Cabeza 2" },
+        { "n": 15, "atributo": "color.verde", "nombre": "Verde cabeza 2", "celda": "Cabeza 2" },
+        { "n": 16, "atributo": "color.azul", "nombre": "Azul cabeza 2", "celda": "Cabeza 2" },
+        { "n": 17, "atributo": "color.blanco", "nombre": "Blanco cabeza 2", "celda": "Cabeza 2" },
+        {
+          "n": 18, "atributo": "laser.modo", "nombre": "Láser cabeza 2", "celda": "Cabeza 2",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
+            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
+          ]
+        },
+        {
+          "n": 19, "atributo": "obturador", "nombre": "Tira dorada cabeza 2", "celda": "Tira dorada 2",
+          "rangos": [
+            { "desde": 0, "hasta": 9, "nombre": "Apagada", "tipo": "cerrado" },
+            { "desde": 10, "hasta": 249, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" },
+            { "desde": 250, "hasta": 255, "nombre": "Encendida fija", "tipo": "abierto" }
+          ]
+        },
+        {
+          "n": 20, "atributo": "color.macro", "nombre": "Macro de color",
+          "rangos": [
+            { "desde": 0, "hasta": 63, "nombre": "Ninguna", "tipo": "ninguno" },
+            { "desde": 64, "hasta": 127, "nombre": "Salto de color", "tipo": "programa" },
+            { "desde": 128, "hasta": 255, "nombre": "Degradado de color", "tipo": "programa" }
+          ]
+        },
+        {
+          "n": 21, "atributo": "efecto.programa", "nombre": "Movimiento automático",
+          "rangos": [
+            { "desde": 0, "hasta": 29, "nombre": "Ninguno", "tipo": "ninguno" },
+            { "desde": 30, "hasta": 99, "nombre": "Automático rápido", "tipo": "programa" },
+            { "desde": 100, "hasta": 149, "nombre": "Automático lento", "tipo": "programa" },
+            { "desde": 150, "hasta": 255, "nombre": "Automático por sonido", "tipo": "programa" }
+          ]
+        },
+        {
+          "n": 22, "atributo": "control", "nombre": "Reinicio",
+          "rangos": [
+            { "desde": 0, "hasta": 249, "nombre": "Normal", "tipo": "ninguno" },
+            { "desde": 250, "hasta": 255, "nombre": "Reiniciar (5 s)", "tipo": "reinicio" }
+          ]
+        }
+      ]
+    }
+  ]
+}

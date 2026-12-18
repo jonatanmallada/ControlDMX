@@ -1,0 +1,25 @@
+{
+ "_comment": "DMX chart of the Mindi Mini Spider 8x3W RGBW, 15-channel mode. See docs/fixtures/mindi-mini-spider.md. verified = observed on the fixture or read in its manual; false = assumed. Wings and LED colours confirmed on the fixture in October 2026.",
+ "manufacturer": "Mindi",
+ "model": "Mini Spider 8x3W RGBW",
+ "mode": "15ch",
+ "address_quirk_offset": 0,
+ "address_quirk_note": "Seen in early tests only: the fixture seemed to ignore channel N and read from N+1 (16-channel footprint). Gone once several fixtures were chained (validated October 2026): normal addressing, 15 channels from N. Since 0.3.0 the libraries use normal addressing by default and keep the shift as an option.",
+ "channels": [
+  {"channel": 1, "function": "motor_1", "description": "Wing 1 position, 0..255 = 0..135 degrees", "default": 0, "verified": true},
+  {"channel": 2, "function": "motor_2", "description": "Wing 2 position, 0..255 = 0..135 degrees", "default": 0, "verified": true},
+  {"channel": 3, "function": "dimmer", "description": "Master dimmer", "default": 0, "verified": true},
+  {"channel": 4, "function": "strobe", "description": "0 = no strobe, then flash speed", "default": 0, "verified": true},
+  {"channel": 5, "function": "led_1", "description": "LED 1 intensity", "color": "red", "wing": "left", "default": 0, "verified": true},
+  {"channel": 6, "function": "led_2", "description": "LED 2 intensity", "color": "green", "wing": "left", "default": 0, "verified": true},
+  {"channel": 7, "function": "led_3", "description": "LED 3 intensity", "color": "blue", "wing": "left", "default": 0, "verified": true},
+  {"channel": 8, "function": "led_4", "description": "LED 4 intensity", "color": "white", "wing": "left", "default": 0, "verified": true},
+  {"channel": 9, "function": "led_5", "description": "LED 5 intensity", "color": "red", "wing": "right", "default": 0, "verified": true},
+  {"channel": 10, "function": "led_6", "description": "LED 6 intensity", "color": "green", "wing": "right", "default": 0, "verified": true},
+  {"channel": 11, "function": "led_7", "description": "LED 7 intensity", "color": "blue", "wing": "right", "default": 0, "verified": true},
+  {"channel": 12, "function": "led_8", "description": "LED 8 intensity", "color": "white", "wing": "right", "default": 0, "verified": true},
+  {"channel": 13, "function": "macro", "description": "Built-in effect programs", "default": 0, "verified": true},
+  {"channel": 14, "function": "effect_speed", "description": "Effect speed, slow to fast", "default": 0, "verified": true},
+  {"channel": 15, "function": "reset", "description": "Reset, keep at 0", "default": 0, "verified": true}
+ ]
+}

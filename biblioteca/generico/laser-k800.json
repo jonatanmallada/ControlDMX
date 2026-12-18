@@ -1,0 +1,567 @@
+{
+  "fabricante": "Big Dipper",
+  "modelo": "Láser K800",
+  "codigo": "K800",
+  "tipo": "laser",
+  "fuente": "Modo «10 canales»: tabla del manual impreso «Laser display system», págs. 5 y 6 (fotos del usuario, 2026-12-18), tal cual, a pedido del usuario. Modo «10 canales (probado con la luz)»: lo que se vio probando canal por canal el 2026-12-18 (coincide con el K800.pff del foro de Freestyler).",
+  "fisico": {
+    "colores": [
+      "rojo",
+      "verde"
+    ],
+    "potencia_mw": {
+      "rojo": "≥60",
+      "verde": "≥20"
+    },
+    "barrido_grados": 36,
+    "nota_barrido": "±18° según el manual publicado",
+    "apaga_por_dmx": false,
+    "fabricante_real": "Big Dipper (Seven Stars Laser) K800, láser de haces (beam laser) clase 3B, rojo ≥60 mW y verde ≥20 mW, espejos de barrido, más de 50 haces y figuras"
+  },
+  "notas": [
+    "Llaves DIP (manual, «Address function setting»): 1. Con la llave 10 en ON, la llave 1 hace esto: llave 1 en OFF = modo por sonido (láser principal); llave 1 en ON = modo automático (láser principal). 2. Con la llave 10 en OFF = control por DMX.",
+    "Aclaración del manual: en modo DMX 512, el láser apaga el diodo si se corta la señal DMX 512.",
+    "(Llaves DIP: la llave 10 en OFF = DMX; las llaves 1 a 9 suman la dirección en binario. En uso: dirección 43, llaves 1, 2, 4 y 6 en ON. Después de mover las llaves, apagarlo y prenderlo.)",
+    "(Probado con la luz el 2026-12-18: la tabla del manual está corrida en esta luz. Manual → luz: figura 2 → 3, estrobo 3 → 4, vertical 6 → 7, tamaño 7 → 9; los canales 2 y 6 no hacen nada; «puntos» (manual 4) y «reinicio» (manual 9) no aparecieron. El modo «10 canales» ya los tiene en su lugar; la tabla del manual tal cual quedó como otro modo.)",
+    "Láser de clase peligrosa para la vista: nunca apuntar a la altura de los ojos del público."
+  ],
+  "modos": [
+    {
+      "nombre": "10 canales",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "laser.modo",
+          "nombre": "1- Modo de control",
+          "nota": "Manual: «1- Control mode».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 69,
+              "nombre": "Apaga el diodo del láser",
+              "tipo": "apagado",
+              "nota": "Manual: «Shut off the LASER diode». Probado: en esta luz NO lo apaga (queda prendido)."
+            },
+            {
+              "desde": 70,
+              "hasta": 139,
+              "nombre": "Modo automático (por música)",
+              "tipo": "programa",
+              "nota": "Manual: «Auto mode (music active)»."
+            },
+            {
+              "desde": 140,
+              "hasta": 209,
+              "nombre": "Modo automático (automático)",
+              "tipo": "programa",
+              "nota": "Manual: «Auto mode (auto active)»."
+            },
+            {
+              "desde": 210,
+              "hasta": 255,
+              "nombre": "Modo manual",
+              "tipo": "manual",
+              "nota": "Manual: «Manual model». Probado: obedece a la consola desde 193."
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "atributo": "otro",
+          "nombre": "2- Sin función",
+          "nota": "Probado con la luz el 2026-12-18: no hace nada."
+        },
+        {
+          "n": 3,
+          "atributo": "laser.patron",
+          "nombre": "3- Figura",
+          "nota": "En el manual es el canal 2; en esta luz está en el 3 (probado 2026-12-18). Manual: «2- Pattern».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 33,
+              "nombre": "Figura fija",
+              "tipo": "fijo",
+              "nota": "Manual: «Static pattern»."
+            },
+            {
+              "desde": 34,
+              "hasta": 255,
+              "nombre": "Figura animada",
+              "tipo": "animado",
+              "nota": "Manual: «Dynamic pattern»."
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "atributo": "obturador",
+          "nombre": "4- Estrobo",
+          "nota": "En el manual es el canal 3; en esta luz está en el 4 (probado 2026-12-18). Manual: «3- Strobe».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 255,
+              "nombre": "8 velocidades: (0-255) ÷ 30 = (0-8)",
+              "tipo": "estrobo",
+              "nota": "Manual: «8 grade speed (0-255)/30=(0-8)»."
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "atributo": "posicion.pan",
+          "nombre": "5- Movimiento horizontal",
+          "nota": "Manual: «5- Horizontal move». Mismo canal que en el manual.",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 160,
+              "nombre": "Movimiento manual",
+              "tipo": "posicion",
+              "nota": "Manual: «Manual move»."
+            },
+            {
+              "desde": 161,
+              "hasta": 190,
+              "nombre": "Barrido automático (de izquierda a derecha)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from left to right)»."
+            },
+            {
+              "desde": 191,
+              "hasta": 220,
+              "nombre": "Barrido automático (de derecha a izquierda)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from right to left)»."
+            },
+            {
+              "desde": 221,
+              "hasta": 255,
+              "nombre": "Barrido automático (de derecha a izquierda y de izquierda a derecha)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from right to left and right to left)»."
+            }
+          ]
+        },
+        {
+          "n": 6,
+          "atributo": "otro",
+          "nombre": "6- Sin función",
+          "nota": "Probado con la luz el 2026-12-18: no hace nada."
+        },
+        {
+          "n": 7,
+          "atributo": "posicion.tilt",
+          "nombre": "7- Movimiento vertical",
+          "nota": "En el manual es el canal 6; en esta luz está en el 7 (probado y confirmado por el usuario el 2026-12-18). Manual: «6- Vertical move».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 160,
+              "nombre": "Movimiento manual",
+              "tipo": "posicion",
+              "nota": "Manual: «Manual move»."
+            },
+            {
+              "desde": 161,
+              "hasta": 190,
+              "nombre": "Barrido automático (de abajo hacia arriba)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from down to up)»."
+            },
+            {
+              "desde": 191,
+              "hasta": 220,
+              "nombre": "Barrido automático (de arriba hacia abajo)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from up to down)»."
+            },
+            {
+              "desde": 221,
+              "hasta": 255,
+              "nombre": "Barrido automático (de arriba hacia abajo y de abajo hacia arriba)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from up to down and down to up)»."
+            }
+          ]
+        },
+        {
+          "n": 8,
+          "atributo": "otro",
+          "nombre": "8- Color",
+          "nota": "Manual: «8- Color».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 255,
+              "nombre": "No (sin función)",
+              "tipo": "ninguno",
+              "nota": "Manual: «No»."
+            }
+          ]
+        },
+        {
+          "n": 9,
+          "atributo": "haz.zoom",
+          "nombre": "9- Tamaño (zoom)",
+          "nota": "En el manual es el canal 7; en esta luz está en el 9 (probado 2026-12-18). Manual: «7- Zoom».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 2,
+              "nombre": "Tamaño original",
+              "tipo": "fijo",
+              "nota": "Manual: «Original size»."
+            },
+            {
+              "desde": 3,
+              "hasta": 92,
+              "nombre": "Tamaño manual",
+              "tipo": "manual",
+              "nota": "Manual: «Manual zoom»."
+            },
+            {
+              "desde": 93,
+              "hasta": 146,
+              "nombre": "Automático (de chico a grande)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from small to big)»."
+            },
+            {
+              "desde": 147,
+              "hasta": 200,
+              "nombre": "Automático (de grande a chico)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from big to small)»."
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Automático (de grande a chico y de chico a grande)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from big to small and small to big)»."
+            }
+          ]
+        },
+        {
+          "n": 10,
+          "atributo": "laser.dibujo",
+          "nombre": "10- Color",
+          "nota": "Manual: «10- color». Aclaración del manual: todo lo de color necesita un láser con modulación («All related to The function of color can t Be exist without the modulability»).",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 0,
+              "nombre": "Sin dibujo gradual",
+              "tipo": "ninguno",
+              "nota": "Manual: «No gradually draw»."
+            },
+            {
+              "desde": 1,
+              "hasta": 100,
+              "nombre": "Ajuste manual: porcentaje de la figura dibujado de a poco",
+              "tipo": "manual",
+              "nota": "Manual: «Manual setting figure the Gradually draw Of percent»."
+            },
+            {
+              "desde": 101,
+              "hasta": 251,
+              "nombre": "Color que aparece y se borra de a poco (con tiempo)",
+              "tipo": "programa",
+              "nota": "Manual: «Color gradually Display color erase effect(may timing)»."
+            },
+            {
+              "desde": 252,
+              "hasta": 255,
+              "nombre": "Con el sonido: dibuja y borra el color de a poco",
+              "tipo": "programa",
+              "nota": "Manual: «Sound switch color gradually draw/ Gradually erase effect.»."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "10 canales (tabla del manual impreso)",
+      "canales": [
+        {
+          "n": 1,
+          "atributo": "laser.modo",
+          "nombre": "1- Modo de control",
+          "nota": "Manual: «1- Control mode».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 69,
+              "nombre": "Apaga el diodo del láser",
+              "tipo": "apagado",
+              "nota": "Manual: «Shut off the LASER diode»."
+            },
+            {
+              "desde": 70,
+              "hasta": 139,
+              "nombre": "Modo automático (por música)",
+              "tipo": "programa",
+              "nota": "Manual: «Auto mode (music active)»."
+            },
+            {
+              "desde": 140,
+              "hasta": 209,
+              "nombre": "Modo automático (automático)",
+              "tipo": "programa",
+              "nota": "Manual: «Auto mode (auto active)»."
+            },
+            {
+              "desde": 210,
+              "hasta": 255,
+              "nombre": "Modo manual",
+              "tipo": "manual",
+              "nota": "Manual: «Manual model»."
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "atributo": "laser.patron",
+          "nombre": "2- Figura",
+          "nota": "Manual: «2- Pattern».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 33,
+              "nombre": "Figura fija",
+              "tipo": "fijo",
+              "nota": "Manual: «Static pattern»."
+            },
+            {
+              "desde": 34,
+              "hasta": 255,
+              "nombre": "Figura animada",
+              "tipo": "animado",
+              "nota": "Manual: «Dynamic pattern»."
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "atributo": "obturador",
+          "nombre": "3- Estrobo",
+          "nota": "Manual: «3- Strobe».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 255,
+              "nombre": "8 velocidades: (0-255) ÷ 30 = (0-8)",
+              "tipo": "estrobo",
+              "nota": "Manual: «8 grade speed (0-255)/30=(0-8)»."
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "atributo": "laser.punto",
+          "nombre": "4- Puntos",
+          "nota": "Manual: «4- Dot display».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 69,
+              "nombre": "Trazo normal",
+              "tipo": "normal",
+              "nota": "Manual: «Normal display»."
+            },
+            {
+              "desde": 70,
+              "hasta": 255,
+              "nombre": "En puntos",
+              "tipo": "puntos",
+              "nota": "Manual: «Dot display»."
+            }
+          ]
+        },
+        {
+          "n": 5,
+          "atributo": "posicion.pan",
+          "nombre": "5- Movimiento horizontal",
+          "nota": "Manual: «5- Horizontal move».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 160,
+              "nombre": "Movimiento manual",
+              "tipo": "posicion",
+              "nota": "Manual: «Manual move»."
+            },
+            {
+              "desde": 161,
+              "hasta": 190,
+              "nombre": "Barrido automático (de izquierda a derecha)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from left to right)»."
+            },
+            {
+              "desde": 191,
+              "hasta": 220,
+              "nombre": "Barrido automático (de derecha a izquierda)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from right to left)»."
+            },
+            {
+              "desde": 221,
+              "hasta": 255,
+              "nombre": "Barrido automático (de derecha a izquierda y de izquierda a derecha)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from right to left and right to left)»."
+            }
+          ]
+        },
+        {
+          "n": 6,
+          "atributo": "posicion.tilt",
+          "nombre": "6- Movimiento vertical",
+          "nota": "Manual: «6- Vertical move».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 160,
+              "nombre": "Movimiento manual",
+              "tipo": "posicion",
+              "nota": "Manual: «Manual move»."
+            },
+            {
+              "desde": 161,
+              "hasta": 190,
+              "nombre": "Barrido automático (de abajo hacia arriba)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from down to up)»."
+            },
+            {
+              "desde": 191,
+              "hasta": 220,
+              "nombre": "Barrido automático (de arriba hacia abajo)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from up to down)»."
+            },
+            {
+              "desde": 221,
+              "hasta": 255,
+              "nombre": "Barrido automático (de arriba hacia abajo y de abajo hacia arriba)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from up to down and down to up)»."
+            }
+          ]
+        },
+        {
+          "n": 7,
+          "atributo": "haz.zoom",
+          "nombre": "7- Tamaño (zoom)",
+          "nota": "Manual: «7- Zoom».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 2,
+              "nombre": "Tamaño original",
+              "tipo": "fijo",
+              "nota": "Manual: «Original size»."
+            },
+            {
+              "desde": 3,
+              "hasta": 92,
+              "nombre": "Tamaño manual",
+              "tipo": "manual",
+              "nota": "Manual: «Manual zoom»."
+            },
+            {
+              "desde": 93,
+              "hasta": 146,
+              "nombre": "Automático (de chico a grande)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from small to big)»."
+            },
+            {
+              "desde": 147,
+              "hasta": 200,
+              "nombre": "Automático (de grande a chico)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from big to small)»."
+            },
+            {
+              "desde": 201,
+              "hasta": 255,
+              "nombre": "Automático (de grande a chico y de chico a grande)",
+              "tipo": "programa",
+              "nota": "Manual: «Automatic loop (from big to small and small to big)»."
+            }
+          ]
+        },
+        {
+          "n": 8,
+          "atributo": "otro",
+          "nombre": "8- Color",
+          "nota": "Manual: «8- Color».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 255,
+              "nombre": "No (sin función)",
+              "tipo": "ninguno",
+              "nota": "Manual: «No»."
+            }
+          ]
+        },
+        {
+          "n": 9,
+          "atributo": "control",
+          "nombre": "9- Reinicio",
+          "nota": "Manual: «9- Reset».",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 255,
+              "nombre": "Con 200 o más, el sistema se reinicia",
+              "tipo": "reinicio",
+              "nota": "Manual: «The channel value is 200 or bigger Than 200, then the system reset.»."
+            }
+          ]
+        },
+        {
+          "n": 10,
+          "atributo": "laser.dibujo",
+          "nombre": "10- Color",
+          "nota": "Manual: «10- color». Aclaración del manual: todo lo de color necesita un láser con modulación («All related to The function of color can t Be exist without the modulability»).",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 0,
+              "nombre": "Sin dibujo gradual",
+              "tipo": "ninguno",
+              "nota": "Manual: «No gradually draw»."
+            },
+            {
+              "desde": 1,
+              "hasta": 100,
+              "nombre": "Ajuste manual: porcentaje de la figura dibujado de a poco",
+              "tipo": "manual",
+              "nota": "Manual: «Manual setting figure the Gradually draw Of percent»."
+            },
+            {
+              "desde": 101,
+              "hasta": 251,
+              "nombre": "Color que aparece y se borra de a poco (con tiempo)",
+              "tipo": "programa",
+              "nota": "Manual: «Color gradually Display color erase effect(may timing)»."
+            },
+            {
+              "desde": 252,
+              "hasta": 255,
+              "nombre": "Con el sonido: dibuja y borra el color de a poco",
+              "tipo": "programa",
+              "nota": "Manual: «Sound switch color gradually draw/ Gradually erase effect.»."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+{
+  "nombre": "Mis luces",
+  "version": 1,
+  "escenario": {
+    "lugar": {
+      "ancho": 25.0,
+      "fondo": 20.0,
+      "alto": 10.0,
+      "paredes": false
+    },
+    "tarimas": [
+      {
+        "id": "tarima1",
+        "nombre": "Módulo 1",
+        "forma": "rectangular",
+        "ancho": 8.0,
+        "fondo": 3.5,
+        "alto": 1.75,
+        "x": 0.85,
+        "z": -7.5,
+        "giro": 0.0
+      }
+    ],
+    "tarima": {
+      "id": "tarima1",
+      "nombre": "Módulo 1",
+      "forma": "rectangular",
+      "ancho": 8.0,
+      "fondo": 3.5,
+      "alto": 1.75,
+      "x": 0.85,
+      "z": -7.5,
+      "giro": 0.0
+    },
+    "humo": 100,
+    "soportes": [
+      {
+        "id": "t",
+        "nombre": "Trípode con barra T",
+        "tipo": "tripode",
+        "x": 3.85,
+        "z": -6.35,
+        "altura": 2.2,
+        "barra": 1.8,
+        "posiciones": 6,
+        "giro": 0.0
+      }
+    ],
+    "montajes": {
+      "1": {
+        "soporte": "t",
+        "posicion": 1,
+        "lado": "superior",
+        "desplazamiento": -0.75,
+        "altura": 2.2,
+        "giro": -13.0,
+        "inclinacion": 25.0,
+        "tilt_base": 100.0,
+        "invertir_pan": false,
+        "invertir_tilt": false
+      },
+      "2": {
+        "soporte": "t",
+        "posicion": 2,
+        "lado": "superior",
+        "desplazamiento": -0.45,
+        "altura": 2.2,
+        "giro": 8.0,
+        "inclinacion": 25.0,
+        "tilt_base": 100.0,
+        "invertir_pan": false,
+        "invertir_tilt": false
+      },
+      "3": {
+        "soporte": "t",
+        "posicion": 3,
+        "lado": "superior",
+        "desplazamiento": -0.15,
+        "altura": 2.2,
+        "giro": 0.0,
+        "inclinacion": 0.0,
+        "tilt_base": 45.0,
+        "invertir_pan": false,
+        "invertir_tilt": false
+      },
+      "4": {
+        "soporte": "t",
+        "posicion": 4,
+        "lado": "superior",
+        "desplazamiento": 0.15,
+        "altura": 2.2,
+        "giro": 0.0,
+        "inclinacion": 8.0,
+        "tilt_base": 100.0,
+        "invertir_pan": false,
+        "invertir_tilt": false
+      },
+      "5": {
+        "soporte": "t",
+        "posicion": 5,
+        "lado": "superior",
+        "desplazamiento": 0.45,
+        "altura": 2.2,
+        "giro": 0.0,
+        "inclinacion": 0.0,
+        "tilt_base": 100.0,
+        "invertir_pan": false,
+        "invertir_tilt": false
+      }
+    }
+  },
+  "escenas": {
+    "cola": [],
+    "bucle": true,
+    "bpm": 201.0,
+    "velocidad": 0.9,
+    "fundido": 1.0
+  },
+  "ejecutores": [
+    {
+      "numero": 1,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 2,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 3,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 4,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 5,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 6,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 7,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    },
+    {
+      "numero": 8,
+      "nombre": "",
+      "tipo": "vacio",
+      "modo": "flash",
+      "nivel": 255,
+      "datos": {}
+    }
+  ],
+  "escenografias": {},
+  "patch": [
+    {
+      "numero": 1,
+      "nombre": "PAR 1",
+      "perfil": "onica/proton-18-led-rgb",
+      "modo": "7 canales",
+      "direccion": 1,
+      "reservado_canales": 0,
+      "nota": "Display: d001"
+    },
+    {
+      "numero": 2,
+      "nombre": "PAR 2",
+      "perfil": "onica/proton-18-led-rgb",
+      "modo": "7 canales",
+      "direccion": 11,
+      "reservado_canales": 0,
+      "nota": "Display: d011"
+    },
+    {
+      "numero": 3,
+      "nombre": "Doble cabeza",
+      "perfil": "generico/doble-cabeza-laser",
+      "modo": "22 canales",
+      "direccion": 21,
+      "reservado_canales": 0,
+      "nota": "Menú: modo 22 canales, dirección 021"
+    },
+    {
+      "numero": 4,
+      "nombre": "Láser",
+      "perfil": "generico/laser-k800",
+      "modo": "10 canales",
+      "direccion": 43,
+      "reservado_canales": 0,
+      "nota": "Llaves DIP 1, 2, 5 y 6 en ON; llave 10 en OFF"
+    },
+    {
+      "numero": 5,
+      "nombre": "Double-Face",
+      "perfil": "generico/double-face",
+      "modo": "15 canales",
+      "direccion": 61,
+      "reservado_canales": 0,
+      "nota": "Modo 15 canales, dirección 061"
+    }
+  ]
+}

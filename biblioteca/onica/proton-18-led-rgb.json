@@ -1,0 +1,49 @@
+{
+  "fabricante": "Onica",
+  "modelo": "Proton 18 LED RGB",
+  "codigo": "OA-IL520",
+  "tipo": "par",
+  "fuente": "Tabla «DMX512 Channel Description» del manual impreso (foto del usuario, 2026-12-17)",
+  "fisico": {
+    "leds": "18 LED RGB",
+    "apertura_grados": 25,
+    "potencia_w": 20,
+    "estimado": ["apertura_grados", "potencia_w"],
+    "nota_estimado": "No hay ficha publicada del modelo; valores típicos de PAR 18×1 W RGB. Corregir si se mide."
+  },
+  "notas": [
+    "Para recibir DMX el display tiene que mostrar la dirección (d001–d512). Los menús CL, CE, CP, CF, bEbE, R/G/B y Co son modos autónomos sin consola.",
+    "Canal 6 en 0–49 deja el control manual de los canales 1 a 5; del 50 en adelante la luz corre su propio programa."
+  ],
+  "modos": [
+    {
+      "nombre": "7 canales",
+      "canales": [
+        { "n": 1, "atributo": "intensidad", "nombre": "Intensidad general" },
+        { "n": 2, "atributo": "color.rojo", "nombre": "Rojo" },
+        { "n": 3, "atributo": "color.verde", "nombre": "Verde" },
+        { "n": 4, "atributo": "color.azul", "nombre": "Azul" },
+        {
+          "n": 5, "atributo": "obturador", "nombre": "Estrobo",
+          "rangos": [
+            { "desde": 0, "hasta": 3, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 4, "hasta": 255, "nombre": "Estrobo", "tipo": "estrobo",
+              "nota": "El manual no dice el sentido; normalmente lento → rápido. Confirmar con la luz." }
+          ]
+        },
+        {
+          "n": 6, "atributo": "efecto.programa", "nombre": "Programa interno",
+          "rangos": [
+            { "desde": 0, "hasta": 49, "nombre": "Sin programa (control manual)", "tipo": "ninguno" },
+            { "desde": 50, "hasta": 99, "nombre": "Cambio por salto", "tipo": "programa" },
+            { "desde": 100, "hasta": 149, "nombre": "Cambio gradual", "tipo": "programa" },
+            { "desde": 150, "hasta": 199, "nombre": "Cambio por pulso", "tipo": "programa" },
+            { "desde": 200, "hasta": 255, "nombre": "Ritmo por sonido", "tipo": "programa" }
+          ]
+        },
+        { "n": 7, "atributo": "efecto.velocidad", "nombre": "Velocidad del programa",
+          "nota": "Lento → rápido; actúa sobre el programa del canal 6." }
+      ]
+    }
+  ]
+}

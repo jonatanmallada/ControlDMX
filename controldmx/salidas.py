@@ -1,0 +1,685 @@
+"""
+Salidas DMX intercambiables.
+
+- SalidaBluetooth: interfaz USB-RDM-DMX por el puerto COM del Bluetooth (JL_SPP),
+  con reconexión automática y medición de tramas por segundo reales.
+- SalidaEnttecPro: interfaz USB-DMX por cable con protocolo Enttec DMX USB Pro
+  (la recomendada para eventos: no depende de la radio).
+- SalidaNula: no manda nada (para programar mirando sólo el 3D).
+"""
+
+import logging
+import threading
+import time
+from collections import deque
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Callable, Optional
+
+from .protocolo import CANALES, SALUDO_CONECTAR, SALUDO_DESCONECTAR, armar_trama
+
+# Registro del enlace (conexiones, cortes, atorones) en registros\enlace.log
+registro = logging.getLogger("controldmx.enlace")
+
+
+def activar_registro(carpeta: Path) -> Path:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / "enlace.log"
+    manejador = RotatingFileHandler(ruta, maxBytes=1_000_000, backupCount=3, encoding="utf-8-sig")
+    manejador.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s"))
+    registro.addHandler(manejador)
+    registro.setLevel(logging.INFO)
+    return ruta
+
+Fuente = Callable[[], bytes]
+
+
+class Salida:
+    """Interfaz común de las salidas."""
+
+    nombre = "salida"
+
+    def iniciar(self) -> None: ...
+    def cerrar(self) -> None: ...
+
+    def estado(self) -> dict:
+        return {"nombre": self.nombre, "conectada": False, "tramas_s": 0.0,
+                "tasa": 0, "error": None}
+
+
+class SalidaNula(Salida):
+    nombre = "Sin salida"
+
+
+class SalidaEnttecPro(Salida):
+    """Interfaz USB-DMX con protocolo Enttec DMX USB Pro (Enttec Pro, DMXking ultraDMX
+    Micro, Eurolite USB-DMX512 PRO y compatibles con microcontrolador propio).
+
+    La interfaz genera la señal DMX y repite sola el último universo, así que la PC
+    sólo manda cuando cambia algo (y un refresco por segundo por las dudas).
+    Paquete «Output Only Send DMX» (etiqueta 6):
+        7E 06 len_lsb len_msb 00 <512 canales> E7     (len = 513: código de inicio + canales)
+    """
+
+    INICIO, FIN = 0x7E, 0xE7
+    ETIQUETA_DMX = 6
+    ETIQUETA_PARAMETROS = 3
+    TASA_TOPE = 40
+    TASA_INICIAL = 30
+    MANTENER = 1.0
+    ESPERA_RECONEXION = 2.0
+
+    def __init__(self, puerto: str, fuente: Fuente, tasa: int = TASA_INICIAL,
+                 abrir_puerto: Optional[Callable] = None):
+        self.puerto = puerto
+        self.nombre = f"USB-DMX Pro {puerto}"
+        self._fuente = fuente
+        self._abrir_puerto = abrir_puerto or (lambda p: _abrir_serie_usb(p))
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+        self._serie = None
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self._envios = deque(maxlen=400)
+        self._ultima: Optional[bytes] = None
+        self._ultimo_envio = 0.0
+        self.tramas_enviadas = 0
+        self.cortes = 0
+        self.confirmada_pro: Optional[bool] = None   # respondió como Enttec Pro
+        self.error: Optional[str] = None
+
+    @classmethod
+    def paquete(cls, etiqueta: int, datos: bytes) -> bytes:
+        n = len(datos)
+        return bytes([cls.INICIO, etiqueta, n & 0xFF, n >> 8]) + datos + bytes([cls.FIN])
+
+    @classmethod
+    def paquete_dmx(cls, universo: bytes) -> bytes:
+        return cls.paquete(cls.ETIQUETA_DMX, b"\x00" + bytes(universo[:CANALES]).ljust(CANALES, b"\x00"))
+
+    def poner_tasa(self, tasa: int) -> None:
+        self.tasa = max(1, min(self.TASA_TOPE, int(tasa)))
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name="salida-enttec", daemon=True)
+        self._hilo.start()
+
+    def cerrar(self) -> None:
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=3)
+            self._hilo = None
+        if self._serie is not None:
+            try:
+                self._serie.write(self.paquete_dmx(bytes(CANALES)))     # luces apagadas
+            except Exception:
+                pass
+            self._cerrar()
+
+    def estado(self) -> dict:
+        ahora = time.monotonic()
+        recientes = [t for t in list(self._envios) if ahora - t <= 2.0]
+        tps = (len(recientes) - 1) / (recientes[-1] - recientes[0]) if len(recientes) >= 2 else 0.0
+        return {"nombre": self.nombre, "conectada": self._serie is not None, "tramas_s": round(tps, 1),
+                "tasa": self.tasa, "tasa_actual": self.tasa, "cortes": self.cortes, "atorones": 0,
+                "recibidos": 0, "error": self.error, "tramas_enviadas": self.tramas_enviadas,
+                "tasas": [20, 30, 40], "pro": self.confirmada_pro}
+
+    def _cerrar(self) -> None:
+        try:
+            self._serie.close()
+        except Exception:
+            pass
+        self._serie = None
+
+    def _preguntar_parametros(self) -> bool:
+        """Pide los parámetros (etiqueta 3): un Enttec Pro contesta, un Open DMX no."""
+        try:
+            self._serie.reset_input_buffer()
+            self._serie.write(self.paquete(self.ETIQUETA_PARAMETROS, b"\x00\x00"))
+            limite = time.monotonic() + 0.6
+            leido = b""
+            while time.monotonic() < limite:
+                leido += self._serie.read(64)
+                if len(leido) >= 4 and leido[0] == self.INICIO and leido[1] == self.ETIQUETA_PARAMETROS:
+                    return True
+                time.sleep(0.02)
+        except Exception:
+            pass
+        return False
+
+    def _bucle(self) -> None:
+        proximo = time.monotonic()
+        while self._activa:
+            if self._serie is None:
+                try:
+                    self._serie = self._abrir_puerto(self.puerto)
+                    self.confirmada_pro = self._preguntar_parametros()
+                    self.error = None if self.confirmada_pro else (
+                        "La interfaz no contestó como Enttec DMX USB Pro: puede ser tipo Open DMX (no sirve)")
+                    self._ultima = None
+                    registro.info("USB-DMX Pro conectada en %s (contestó como Pro: %s)", self.puerto, self.confirmada_pro)
+                except Exception as exc:
+                    self.error = f"No se pudo abrir {self.puerto}: {exc}"
+                    time.sleep(self.ESPERA_RECONEXION)
+                    continue
+            universo = bytes(self._fuente())
+            ahora = time.monotonic()
+            if universo != self._ultima or ahora - self._ultimo_envio >= self.MANTENER:
+                try:
+                    self._serie.write(self.paquete_dmx(universo))
+                except Exception as exc:
+                    self.cortes += 1
+                    self.error = f"Se desconectó la interfaz USB: {exc}"
+                    registro.error("USB-DMX Pro: corte n.º %d: %s", self.cortes, exc)
+                    self._cerrar()
+                    continue
+                self._ultima = universo
+                self._ultimo_envio = time.monotonic()
+                self.tramas_enviadas += 1
+                self._envios.append(self._ultimo_envio)
+            proximo += 1.0 / self.tasa
+            espera = proximo - time.monotonic()
+            if espera > 0:
+                time.sleep(espera)
+            else:
+                proximo = time.monotonic()
+
+
+def _abrir_serie_usb(puerto: str):
+    import serial
+    # USB real (FTDI): la velocidad no importa, el chip la ignora; 57600 por costumbre.
+    return serial.Serial(puerto, 57600, timeout=0, write_timeout=1)
+
+
+def buscar_usb_dmx() -> list[str]:
+    """Puertos COM con chip FTDI (VID 0403), el que usan las interfaces Enttec y compatibles."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    return [p.device for p in list_ports.comports() if p.vid == 0x0403]
+
+
+class SalidaAutomatica(Salida):
+    """Usa la interfaz USB-DMX Pro si está enchufada; si no, la Bluetooth.
+    Revisa cada pocos segundos: enchufar o desenchufar el USB cambia la salida sola."""
+
+    REVISAR_CADA = 3.0
+
+    def __init__(self, fuente: Fuente, puerto_bluetooth: Optional[str], buscar: Callable[[], list] = None,
+                 crear_usb: Callable = None, crear_bluetooth: Callable = None,
+                 tasa: Optional[int] = None, resolver: Optional[Callable[[], Optional[str]]] = None):
+        self._fuente = fuente
+        self._buscar = buscar or buscar_usb_dmx
+        self._crear_usb = crear_usb or (lambda p: SalidaEnttecPro(p, fuente))
+        self._crear_bt = crear_bluetooth or (lambda: SalidaBluetooth(
+            puerto_bluetooth, fuente, tasa=tasa or SalidaBluetooth.TASA_INICIAL, resolver=resolver))
+        self.actual: Optional[Salida] = None
+        self._puerto_usb: Optional[str] = None
+        self._activa = False
+        self._hilo: Optional[threading.Thread] = None
+        self._candado = threading.Lock()
+
+    @property
+    def nombre(self) -> str:
+        return self.actual.nombre if self.actual else "Buscando interfaz…"
+
+    def _elegir(self) -> None:
+        usb = self._buscar()
+        deseado = usb[0] if usb else None
+        if self.actual is not None and deseado == self._puerto_usb:
+            return
+        anterior = self.actual
+        if anterior is not None:
+            anterior.cerrar()
+        nueva = self._crear_usb(deseado) if deseado else self._crear_bt()
+        registro.info("salida: %s", nueva.nombre)
+        nueva.iniciar()
+        with self._candado:
+            self.actual, self._puerto_usb = nueva, deseado
+
+    def _vigilar(self) -> None:
+        while self._activa:
+            try:
+                self._elegir()
+            except Exception:
+                registro.exception("no se pudo cambiar de salida")
+            time.sleep(self.REVISAR_CADA)
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._elegir()
+        self._hilo = threading.Thread(target=self._vigilar, name="salida-automatica", daemon=True)
+        self._hilo.start()
+
+    def cerrar(self) -> None:
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=self.REVISAR_CADA + 1)
+        if self.actual is not None:
+            self.actual.cerrar()
+
+    def poner_tasa(self, tasa: int) -> None:
+        if self.actual is not None and hasattr(self.actual, "poner_tasa"):
+            self.actual.poner_tasa(tasa)
+
+    def estado(self) -> dict:
+        with self._candado:
+            actual = self.actual
+        if actual is None:
+            return super().estado()
+        return {**actual.estado(), "automatica": True}
+
+
+class SalidaArtNet(Salida):
+    """Art-Net (UDP 6454) para nodos de red: manda el universo al cambiar y una vez por
+    segundo aunque no cambie (los nodos esperan refresco). Puede ir junto con otra salida."""
+
+    PUERTO = 6454
+
+    def __init__(self, destino: str, fuente: Fuente, universo: int = 0, tasa: int = 30, enviar=None):
+        import socket
+        self.destino = destino
+        self.universo = int(universo)
+        self.nombre = f"Art-Net {destino} (universo {self.universo})"
+        self._fuente = fuente
+        self.tasa = max(1, min(44, int(tasa)))
+        self._sock = None
+        if enviar is None:
+            self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            enviar = lambda datos: self._sock.sendto(datos, (self.destino, self.PUERTO))  # noqa: E731
+        self._enviar = enviar
+        self._secuencia = 0
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self.tramas_enviadas = 0
+        self.error: Optional[str] = None
+
+    def paquete(self, universo_dmx: bytes) -> bytes:
+        self._secuencia = self._secuencia % 255 + 1
+        datos = bytes(universo_dmx[:CANALES]).ljust(CANALES, b"\x00")
+        return (b"Art-Net\x00" + (0x5000).to_bytes(2, "little") + (14).to_bytes(2, "big")
+                + bytes([self._secuencia, 0]) + self.universo.to_bytes(2, "little")
+                + len(datos).to_bytes(2, "big") + datos)
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name="salida-artnet", daemon=True)
+        self._hilo.start()
+
+    def _bucle(self) -> None:
+        ultima, ultimo_envio = None, 0.0
+        while self._activa:
+            u = bytes(self._fuente())
+            ahora = time.monotonic()
+            if u != ultima or ahora - ultimo_envio >= 1.0:
+                try:
+                    self._enviar(self.paquete(u))
+                    self.tramas_enviadas += 1
+                    self.error = None
+                except OSError as exc:
+                    self.error = f"Art-Net: {exc}"
+                ultima, ultimo_envio = u, ahora
+            time.sleep(1 / self.tasa)
+
+    def cerrar(self) -> None:
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=2)
+        try:
+            self._enviar(self.paquete(bytes(CANALES)))
+        except OSError:
+            pass
+        if self._sock is not None:
+            self._sock.close()
+
+    def estado(self) -> dict:
+        return {"nombre": self.nombre, "conectada": self.error is None, "tramas_s": float(self.tasa),
+                "tasa": self.tasa, "error": self.error, "tramas_enviadas": self.tramas_enviadas}
+
+
+class SalidaMultiple(Salida):
+    """Varias salidas a la vez (p. ej. Bluetooth/USB + Art-Net). El estado es el de la principal."""
+
+    def __init__(self, principal: Salida, *extra: Salida):
+        self.principal, self.extra = principal, list(extra)
+
+    @property
+    def nombre(self) -> str:
+        return " + ".join([self.principal.nombre] + [e.nombre for e in self.extra])
+
+    def iniciar(self) -> None:
+        for s in [self.principal, *self.extra]:
+            s.iniciar()
+
+    def cerrar(self) -> None:
+        for s in [self.principal, *self.extra]:
+            s.cerrar()
+
+    def poner_tasa(self, tasa: int) -> None:
+        if hasattr(self.principal, "poner_tasa"):
+            self.principal.poner_tasa(tasa)
+
+    def estado(self) -> dict:
+        e = self.principal.estado()
+        return {**e, "nombre": self.nombre, "extra": [x.estado() for x in self.extra]}
+
+
+def _abrir_serie(puerto: str):
+    import serial
+    # Una escritura que no sale en 1 s se suelta (atorón); recién 3 s sin salir es un corte.
+    return serial.Serial(puerto, 9600, timeout=0, write_timeout=1)
+
+
+class SalidaBluetooth(Salida):
+    """Manda el universo a la interfaz Bluetooth a ``tasa`` tramas por segundo.
+
+    Medido el 2026-12-17 (medir_velocidad.py): hasta 20 tramas/s el enlace va parejo
+    (hueco máximo 165 ms); a 25/s o sin pausa la interfaz se satura y se traba
+    hasta 2 s. Por eso el tope es 20: un cambio llega a las luces en ≤ 50 ms.
+    """
+
+    TASA_TOPE = 20
+    TASA_INICIAL = 8             # pedido del usuario: más lento si hace falta para que no se tilde
+    TASA_MINIMA = 5
+    ESCRITURA_TRABADA = 0.8      # una escritura que tarda esto o más cuenta como atasco
+    # Sin cambios no se manda nada (pedido del usuario 2026-12-17: no saturar el Bluetooth).
+    # Si alguna luz se apagara por falta de señal, poner acá un refresco lento (p. ej. 2.0 s).
+    MANTENER: Optional[float] = None
+    ESCRITURA_LENTA = 0.12       # una escritura más lenta que esto = el enlace se está atorando
+    ESTABLE_PARA_SUBIR = 20.0    # segundos sin atorarse antes de volver a subir la tasa
+    ESPERA_RECONEXION = 2.0      # tope de la espera entre reintentos (empieza en 0,25 s)
+    ATASCO = 3.0                 # segundos con datos sin salir = enlace atascado, se reabre
+
+    def __init__(self, puerto: Optional[str], fuente: Fuente, tasa: Optional[int] = None,
+                 abrir_puerto: Callable = _abrir_serie, resolver: Optional[Callable[[], Optional[str]]] = None):
+        """``resolver``: si se da, en cada intento de conexión se pregunta de nuevo cuál es
+        el puerto de la interfaz (vincularla o cambiar de adaptador le cambia el COM)."""
+        if tasa is None:
+            tasa = self.TASA_INICIAL
+        self._resolver = resolver
+        self.puerto = puerto
+        self.nombre = f"Bluetooth {puerto}" if puerto else "Bluetooth (buscando la interfaz)"
+        self._fuente = fuente
+        self._abrir_puerto = abrir_puerto
+        self.tasa = self._limitar_tasa(tasa)       # la que pide el usuario
+        self.tasa_actual = self.tasa               # la que se usa (baja sola si el enlace se atora)
+        self._serie = None
+        self._hilo: Optional[threading.Thread] = None
+        self._activa = False
+        self._contador = 0
+        self._envios = deque(maxlen=200)    # instantes de las últimas tramas
+        self.tramas_enviadas = 0
+        self.cortes = 0
+        self.atorones = 0
+        self.bytes_recibidos = 0
+        self._avisos_recibidos = 0
+        self.error: Optional[str] = None
+        self._ultima_trama: Optional[bytes] = None
+        self._pendiente_desde: Optional[float] = None
+        self._ultimo_envio = 0.0
+        self._ultimo_atoron = time.monotonic()
+
+    # ------------------------------------------------------------------ control
+
+    @classmethod
+    def _limitar_tasa(cls, tasa: int) -> int:
+        return max(1, min(cls.TASA_TOPE, int(tasa)))
+
+    def poner_tasa(self, tasa: int) -> None:
+        self.tasa = self._limitar_tasa(tasa)
+        self.tasa_actual = self.tasa
+
+    def iniciar(self) -> None:
+        if self._activa:
+            return
+        self._activa = True
+        self._hilo = threading.Thread(target=self._bucle, name="salida-bluetooth", daemon=True)
+        self._hilo.start()
+
+    def cerrar(self) -> None:
+        """Apaga las luces, manda el saludo de desconexión y cierra el puerto."""
+        self._activa = False
+        if self._hilo is not None:
+            self._hilo.join(timeout=3)
+            self._hilo = None
+        if self._serie is not None:
+            try:
+                self._escribir(armar_trama(bytes(CANALES), self._siguiente_codigo()))
+                self._escribir(SALUDO_DESCONECTAR)
+            except Exception:
+                pass
+            self._cerrar_puerto()
+
+    def estado(self) -> dict:
+        return {"nombre": self.nombre, "conectada": self._serie is not None,
+                "tramas_s": round(self.tramas_por_segundo(), 1), "tasa": self.tasa,
+                "tasa_actual": self.tasa_actual, "cortes": self.cortes, "atorones": self.atorones,
+                "recibidos": self.bytes_recibidos, "tasas": [5, 8, 10, 15],
+                "error": self.error, "tramas_enviadas": self.tramas_enviadas}
+
+    def tramas_por_segundo(self, ventana: float = 2.0) -> float:
+        ahora = time.monotonic()
+        recientes = [t for t in list(self._envios) if ahora - t <= ventana]
+        if len(recientes) < 2:
+            return 0.0
+        return (len(recientes) - 1) / (recientes[-1] - recientes[0])
+
+    # ---------------------------------------------------------------- internos
+
+    def _siguiente_codigo(self) -> int:
+        self._contador = (self._contador + 1) & 0xFF
+        return self._contador
+
+    def _escribir(self, datos: bytes) -> None:
+        # Sin flush(): en el puerto Bluetooth de Windows flush() espera a que el driver
+        # informe la cola vacía y puede quedarse esperando para siempre (visto el
+        # 2026-12-17: la salida se congeló a los 4 min con «conectada» en verdadero).
+        # write() ya respeta write_timeout.
+        self._serie.write(datos)
+
+    def _leer_entrante(self) -> None:
+        """Vacía lo que manda la interfaz. Si nadie lo lee, el buffer de entrada se
+        llena y el Bluetooth deja de aceptar escrituras (sospecha del 2026-12-17:
+        bloqueos de ~20 s cada 60–80 s)."""
+        try:
+            n = int(getattr(self._serie, "in_waiting", 0) or 0)
+            if n:
+                datos = self._serie.read(n)
+                self.bytes_recibidos += len(datos)
+                if self._avisos_recibidos < 20:
+                    self._avisos_recibidos += 1
+                    registro.info("la interfaz mandó %d bytes: %s", len(datos), datos[:32].hex(" "))
+        except Exception:
+            pass
+
+    def _pendiente(self) -> int:
+        """Bytes que el driver todavía no mandó (0 si no se puede saber)."""
+        try:
+            return int(getattr(self._serie, "out_waiting", 0) or 0)
+        except Exception:
+            return 0
+
+    def _cerrar_puerto(self) -> None:
+        try:
+            if hasattr(self._serie, "cancel_write"):
+                self._serie.cancel_write()
+        except Exception:
+            pass
+        try:
+            self._serie.close()
+        except Exception:
+            pass
+        self._serie = None
+
+    def _conectar(self) -> bool:
+        if self._resolver is not None:
+            try:
+                encontrado = self._resolver()
+            except Exception:
+                encontrado = None
+            if encontrado and encontrado != self.puerto:
+                registro.info("la interfaz está en %s", encontrado)
+                self.puerto, self.nombre = encontrado, f"Bluetooth {encontrado}"
+            elif not encontrado and not self.puerto:
+                self.error = ("La interfaz Bluetooth no tiene puerto COM: vinculala en Windows "
+                              "o agregale un puerto saliente (botón Conexión)")
+                return False
+        try:
+            self._serie = self._abrir_puerto(self.puerto)
+            self._escribir(SALUDO_CONECTAR)
+            self._ultima_trama = None           # mandar el estado completo enseguida
+            self.error = None
+            registro.info("conectado a %s", self.puerto)
+            return True
+        except Exception as exc:
+            self.error = f"No se pudo conectar a {self.puerto}: {exc}"
+            if self._serie is not None:
+                self._cerrar_puerto()
+            return False
+
+    def _atoron(self, segundos: float) -> None:
+        """La escritura tardó: bajar la tasa para no llenar el buffer del Bluetooth."""
+        self.atorones += 1
+        self._ultimo_atoron = time.monotonic()
+        anterior = self.tasa_actual
+        self.tasa_actual = max(self.TASA_MINIMA, self.tasa_actual - 4)
+        registro.warning("escritura lenta (%.0f ms): tasa %d → %d", segundos * 1000, anterior, self.tasa_actual)
+
+    def _bucle(self) -> None:
+        espera_reintento = 0.25
+        proximo = time.monotonic()
+        while self._activa:
+            if self._serie is None:
+                if not self._conectar():
+                    time.sleep(espera_reintento)
+                    espera_reintento = min(self.ESPERA_RECONEXION, espera_reintento * 2)
+                    proximo = time.monotonic()
+                    continue
+                espera_reintento = 0.25
+
+            self._leer_entrante()
+            universo = bytes(self._fuente())
+            ahora = time.monotonic()
+            # Si la trama anterior todavía no salió, no se encola otra: se espera.
+            # Atascado más de ATASCO segundos = corte: se reabre el puerto.
+            if self._pendiente() > 0:
+                if self._pendiente_desde is None:
+                    self._pendiente_desde = ahora
+                if ahora - self._pendiente_desde > self.ATASCO:
+                    self._pendiente_desde = None
+                    self.cortes += 1
+                    self.error = "El enlace Bluetooth quedó atascado: reconectando"
+                    registro.error("corte n.º %d: %d bytes atascados %.1f s", self.cortes,
+                                   self._pendiente(), self.ATASCO)
+                    self._cerrar_puerto()
+                    continue
+                if ahora - self._ultimo_atoron > 1.0:
+                    self._atoron(ahora - self._pendiente_desde)
+                time.sleep(0.01)
+                continue
+            # Sólo se manda si cambió algo (o, si está configurado, para refrescar).
+            # «_pendiente_desde» se limpia recién con una escritura exitosa: si las
+            # escrituras se vencen una tras otra, a los ATASCO s se reconecta.
+            refrescar = self.MANTENER is not None and ahora - self._ultimo_envio >= self.MANTENER
+            if universo != self._ultima_trama or refrescar:
+                try:
+                    t0 = time.monotonic()
+                    self._escribir(armar_trama(universo, self._siguiente_codigo()))
+                    duracion = time.monotonic() - t0
+                except Exception as exc:
+                    if type(exc).__name__ == "SerialTimeoutException":
+                        if self._pendiente_desde is None:
+                            self._pendiente_desde = t0
+                        if time.monotonic() - self._pendiente_desde < self.ATASCO:
+                            self._atoron(time.monotonic() - t0)
+                            continue
+                    self._pendiente_desde = None
+                    self.cortes += 1
+                    self.error = f"Se cortó el enlace: {exc}"
+                    registro.error("corte n.º %d: %s", self.cortes, exc)
+                    self._cerrar_puerto()
+                    continue
+                # Windows a veces da por buena una escritura que tardó ~1 s (el write_timeout):
+                # eso también es atasco. Varias seguidas durante ATASCO s = reconectar.
+                if duracion >= self.ESCRITURA_TRABADA:
+                    if self._pendiente_desde is None:
+                        self._pendiente_desde = t0
+                    if time.monotonic() - self._pendiente_desde >= self.ATASCO:
+                        self._pendiente_desde = None
+                        self.cortes += 1
+                        self.error = "El enlace Bluetooth quedó trabado: reconectando"
+                        registro.error("corte n.º %d: escrituras trabadas más de %.0f s", self.cortes, self.ATASCO)
+                        self._cerrar_puerto()
+                        continue
+                else:
+                    self._pendiente_desde = None
+                self._ultima_trama = universo
+                self._ultimo_envio = time.monotonic()
+                self.tramas_enviadas += 1
+                self._envios.append(self._ultimo_envio)
+                if duracion > self.ESCRITURA_LENTA:
+                    self._atoron(duracion)
+                elif (self.tasa_actual < self.tasa
+                      and self._ultimo_envio - self._ultimo_atoron > self.ESTABLE_PARA_SUBIR):
+                    self.tasa_actual = min(self.tasa, self.tasa_actual + 2)
+                    self._ultimo_atoron = self._ultimo_envio
+                    registro.info("enlace estable: tasa → %d", self.tasa_actual)
+
+            proximo += 1.0 / self.tasa_actual
+            espera = proximo - time.monotonic()
+            if espera > 0:
+                time.sleep(espera)
+            else:                      # el puerto no da abasto: no acumular atraso
+                proximo = time.monotonic()
+
+
+# ------------------------------------------------------------- configuración
+
+# Qué salida usar, guardada en config.json (se elige en la pantalla, botón Conexión).
+#   salida:     auto (USB-DMX Pro si está, si no Bluetooth) · bluetooth · usb · ninguna
+#   puerto_bt:  "auto" (el COM de la interfaz RY-…, se busca solo) o un COM fijo
+#   puerto_usb: "auto" (el primer FTDI) o un COM fijo
+CONFIG_POR_DEFECTO = {"salida": "auto", "puerto_bt": "auto", "puerto_usb": "auto", "tasa": 8}
+SALIDAS = ("auto", "bluetooth", "usb", "ninguna")
+
+
+def normalizar_config(cfg: Optional[dict]) -> dict:
+    """Completa y valida la configuración (ValueError si algo no tiene sentido)."""
+    limpio = {**CONFIG_POR_DEFECTO, **{k: v for k, v in (cfg or {}).items() if k in CONFIG_POR_DEFECTO}}
+    if limpio["salida"] not in SALIDAS:
+        raise ValueError(f"salida desconocida «{limpio['salida']}»")
+    for clave in ("puerto_bt", "puerto_usb"):
+        valor = str(limpio[clave] or "auto").strip().upper()
+        if valor != "AUTO" and not (valor.startswith("COM") and valor[3:].isdigit()):
+            raise ValueError(f"«{limpio[clave]}» no es un puerto COM")
+        limpio[clave] = "auto" if valor == "AUTO" else valor
+    limpio["tasa"] = SalidaBluetooth._limitar_tasa(limpio["tasa"])
+    return limpio
+
+
+def crear_salida(cfg: dict, fuente: Fuente) -> Salida:
+    """Arma la salida que pide la configuración (sin iniciarla)."""
+    from . import puertos
+    cfg = normalizar_config(cfg)
+    fijo_bt = None if cfg["puerto_bt"] == "auto" else cfg["puerto_bt"]
+    resolver = None if fijo_bt else puertos.puerto_de_la_interfaz
+    if cfg["salida"] == "ninguna":
+        return SalidaNula()
+    if cfg["salida"] == "bluetooth":
+        return SalidaBluetooth(fijo_bt, fuente, cfg["tasa"], resolver=resolver)
+    buscar = (lambda: [cfg["puerto_usb"]]) if cfg["puerto_usb"] != "auto" else None
+    if cfg["salida"] == "usb":
+        usb = (buscar or buscar_usb_dmx)()
+        if not usb:
+            raise ValueError("no hay ninguna interfaz USB-DMX enchufada (chip FTDI)")
+        return SalidaEnttecPro(usb[0], fuente)
+    return SalidaAutomatica(fuente, fijo_bt, buscar=buscar, tasa=cfg["tasa"], resolver=resolver)

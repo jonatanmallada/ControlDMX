@@ -1,0 +1,119 @@
+"""
+Arranca la consola ControlDMX.
+
+    .venv\\Scripts\\python.exe consola.py                 (la salida elegida en Conexión, config.json)
+    .venv\\Scripts\\python.exe consola.py --puerto COM6   (sólo esta vez, no se guarda)
+    .venv\\Scripts\\python.exe consola.py --sin-salida    (sin luces, sólo la pantalla)
+    .venv\\Scripts\\python.exe consola.py --no-abrir      (no abre el navegador)
+
+Se abre en http://localhost:8765 . Ctrl+C para cerrar (apaga las luces y desconecta).
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+import webbrowser
+from pathlib import Path
+
+from aiohttp import web
+
+from controldmx.biblioteca import cargar_biblioteca
+from controldmx.escenario import ejemplo as escenario_ejemplo, validar as validar_escenario
+from controldmx.motor import Motor
+from controldmx.patch import RUTA_SHOWS, Patch
+from controldmx.salidas import (SALIDAS, SalidaArtNet, SalidaBluetooth, SalidaMultiple, SalidaNula,
+                                activar_registro, crear_salida, normalizar_config)
+from controldmx.servidor import Consola
+
+RAIZ = Path(__file__).resolve().parent
+SHOW_POR_DEFECTO = str(RUTA_SHOWS / "mis-luces.json")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Consola de iluminación ControlDMX")
+    p.add_argument("--puerto", help="puerto COM de la interfaz Bluetooth (si no, el de Conexión; "
+                                    "«auto» busca el de la interfaz RY-…)")
+    p.add_argument("--salida", choices=SALIDAS,
+                   help="auto: USB-DMX Pro si está enchufada, si no Bluetooth (si no, la elegida en Conexión)")
+    p.add_argument("--puerto-usb", help="puerto COM de la interfaz USB-DMX Pro (si no, se busca sola)")
+    p.add_argument("--artnet", metavar="IP",
+                   help="además, mandar por Art-Net a esta IP (p. ej. 2.255.255.255 o la del nodo)")
+    p.add_argument("--artnet-universo", type=int, default=0, help="universo Art-Net (por defecto 0)")
+    p.add_argument("--tasa", type=int,
+                   help=f"tramas por segundo a la interfaz ({SalidaBluetooth.TASA_INICIAL} por defecto, máx. 20)")
+    p.add_argument("--sin-salida", action="store_true", help="no conectar a la interfaz")
+    p.add_argument("--http", type=int, default=8765, help="puerto de la pantalla web")
+    p.add_argument("--red", action="store_true",
+                   help="aceptar pantallas de otros equipos de la red (tablet)")
+    p.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    p.add_argument("--show", default=SHOW_POR_DEFECTO, help="archivo del show")
+    args = p.parse_args()
+
+    perfiles = cargar_biblioteca()
+    ruta_show = Path(args.show)
+    show = json.loads(ruta_show.read_text(encoding="utf-8"))
+    patch = Patch.desde_dict(perfiles, show.get("patch", []))
+    show.pop("patch", None)
+    show["escenario"] = validar_escenario(show["escenario"]) if "escenario" in show else escenario_ejemplo()
+
+    ruta_registro = activar_registro(Path(__file__).resolve().parent / "registros")
+    motor = Motor()
+
+    # Lo elegido en la pantalla (botón Conexión) queda en config.json; las opciones de la
+    # línea de comandos, si se dan, mandan sólo en esta sesión (no se guardan).
+    ruta_config = RAIZ / "config.json"
+    try:
+        guardada = json.loads(ruta_config.read_text(encoding="utf-8")) if ruta_config.exists() else {}
+        config = normalizar_config(guardada)
+    except (ValueError, OSError) as exc:
+        print(f"config.json no se pudo leer ({exc}): uso la configuración por defecto")
+        config = normalizar_config({})
+    pisar = {k: v for k, v in (("salida", args.salida), ("puerto_bt", args.puerto),
+                               ("puerto_usb", args.puerto_usb), ("tasa", args.tasa)) if v is not None}
+    if args.sin_salida:
+        pisar["salida"] = "ninguna"
+    config_sesion = normalizar_config({**config, **pisar})
+
+    def fabrica(cfg: dict):
+        salida = crear_salida(cfg, motor.salida)
+        if args.artnet:
+            salida = SalidaMultiple(salida, SalidaArtNet(args.artnet, motor.salida, args.artnet_universo))
+        return salida
+
+    try:
+        salida = fabrica(config_sesion)
+    except ValueError as exc:
+        print(f"No se pudo armar la salida ({exc}): arranco sin salida; elegila en Conexión")
+        salida = SalidaNula()
+    # las copias de prueba (--sin-salida o con otro show) no tocan la configuración guardada
+    guardar_config = None if (args.sin_salida or args.show != SHOW_POR_DEFECTO) else ruta_config
+    consola = Consola(motor, salida, patch, ruta_show, show,
+                      fabrica_salida=fabrica, config=config_sesion, ruta_config=guardar_config)
+
+    host = "0.0.0.0" if args.red else "127.0.0.1"
+    url = f"http://localhost:{args.http}"
+    print(f"ControlDMX en {url}  —  show: {show.get('nombre')} ({len(patch.equipos)} equipos)"
+          f"  —  salida: {salida.nombre}  —  Ctrl+C para cerrar\nRegistro del enlace: {ruta_registro}")
+    if not args.no_abrir:
+        webbrowser.open(url)
+    async def correr():
+        # como web.run_app, pero también se cierra cuando el lanzador lo pide (POST /cerrar)
+        runner = web.AppRunner(consola.aplicacion())
+        await runner.setup()
+        await web.TCPSite(runner, host, args.http).start()
+        try:
+            await consola.cierre.wait()
+        finally:
+            await runner.cleanup()                 # apaga las luces y desconecta la interfaz
+
+    try:
+        asyncio.run(correr())
+    except KeyboardInterrupt:
+        pass
+    print("Consola cerrada: luces apagadas y interfaz desconectada.")
+
+
+if __name__ == "__main__":
+    main()

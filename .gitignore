@@ -1,0 +1,13 @@
+# entorno de Python y cachés
+.venv/
+__pycache__/
+*.pyc
+
+# perfil de la ventana de la consola (Chrome/Edge en modo aplicación)
+.ventana/
+
+# lo propio de cada PC
+config.json
+registros/
+shows/versiones/
+shows/*.respaldo-*.json
