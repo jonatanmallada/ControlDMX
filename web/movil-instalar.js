@@ -15,9 +15,7 @@
   const android = /Android/.test(ua);
   const origen = location.origin;
 
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  }
+  navigator.serviceWorker?.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
   if (!comoApp) boton.hidden = false;
 
   window.addEventListener("beforeinstallprompt", (ev) => {

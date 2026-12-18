@@ -9,9 +9,9 @@
   const comoApp = () => matchMedia("(display-mode: standalone)").matches
     || matchMedia("(display-mode: window-controls-overlay)").matches;
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  }
+  // sin service worker: Chrome y Edge ya no lo piden para instalar, y uno registrado en la
+  // ventana de la consola coincidió con que se cerrara sola (2026-12-18). Se borra el viejo.
+  navigator.serviceWorker?.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
 
   window.addEventListener("beforeinstallprompt", (ev) => {
     ev.preventDefault();                  // sin el cartel automático: lo ofrece nuestro botón

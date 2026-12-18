@@ -97,7 +97,10 @@ def abrir_ventana():
 def ventana_abierta() -> bool:
     """¿Queda algún proceso del navegador usando el perfil de la consola?"""
     try:
-        consulta = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" +
+        # sólo Chrome / Edge: esta misma consulta de PowerShell lleva la ruta del perfil en su
+        # línea de comandos y se contaba a sí misma, así que nunca se veía la ventana cerrada
+        consulta = ("Get-CimInstance Win32_Process | Where-Object { "
+                    "($_.Name -eq 'chrome.exe' -or $_.Name -eq 'msedge.exe') -and $_.CommandLine -like '*" +
                     str(PERFIL).replace("'", "''") + "*' } | Measure-Object | Select-Object -ExpandProperty Count")
         r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", consulta],
                            capture_output=True, timeout=15, creationflags=SIN_VENTANA)
