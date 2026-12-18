@@ -210,6 +210,38 @@ En vivo: **GO** o la **barra espaciadora** pasa a la siguiente, **Retroceso** vu
 y ▶ en una cue salta directo. Lo que la cue no nombra queda como estaba, y el GO nunca toca el
 programador ni los faders. Se puede asignar GO y Atrás a un botón del **controlador MIDI**.
 
+## Línea de tiempo con una canción
+
+En la pestaña **Línea** (`Alt`+`9`) armás un show sincronizado con un tema, como un timecode:
+
+1. **+ Nueva línea** (una por canción) y **♫ Cargar canción…** (mp3, wav, ogg, m4a o flac, hasta
+   40 MB). La canción queda guardada en el show, en `shows\canciones\`, y suena en esta pantalla
+   (no en los parlantes de la consola: conectá la salida de audio de la PC).
+2. Se ve la **forma de onda** con la regla de tiempo. Clic en la onda o la regla mueve el cursor;
+   ruedita desplaza, `Ctrl`+ruedita o **− Todo +** hacen zoom, y la franja de arriba muestra la
+   canción entera (tocala para ir a otra parte).
+3. Marcá **eventos** en cuatro pistas: **cue** de una lista de cues, **escena** (o apagarla),
+   **ejecutor** (prender, apagar o flash con duración), **blackout** y **BPM**. Con `M` se marca en
+   el cursor el «Evento nuevo» del panel (una cue «siguiente» sigue sola a la anterior); doble
+   clic en una pista crea uno ahí. Los eventos se arrastran, se editan en el panel y se borran con
+   `Supr`.
+4. **Grilla:** poné el BPM (o tocá **TAP** al ritmo mientras suena) y el **primer golpe**
+   (⌖ toma el cursor). Con **Ajustar a la grilla**, marcar y arrastrar caen en golpes, medios o
+   cuartos (`Alt` mientras arrastrás = libre).
+5. **Grabar en vivo** (`R`): mientras suena, cada GO (`Enter` o el botón de Cues), escena,
+   ejecutor (un flash queda con lo que duró apretado) o blackout que toques queda marcado en ese
+   instante, venga del teclado, el mouse, el MIDI o el celular.
+
+Al reproducir (`Espacio`) la página le manda el reloj de la canción a la consola, que dispara cada
+evento cuando el tiempo lo cruza. Si **saltás** a otro momento no se dispara nada de golpe: se arma
+el estado que dejan todos los eventos hasta ahí (escena, BPM, ejecutores, blackout y la cue en
+vivo). Si cambiás de pestaña sigue sonando y disparando; si la pestaña se cierra, a los 3 s la
+consola para y suelta los flashes. Como las cues, lo que la línea nunca nombra queda como estaba.
+
+Limitaciones: la canción suena en una sola pantalla a la vez (la que le da ▶); borrar una línea no
+borra su archivo de audio (lo pueden necesitar las versiones guardadas para deshacer); para copiar
+un show a otra PC hay que llevar también `shows\canciones\`.
+
 ## ⚠ Láseres
 
 Nunca apuntes un láser a la altura de los ojos del público. Algunos láseres **no se apagan por
