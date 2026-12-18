@@ -5,6 +5,7 @@ Arranca la consola ControlDMX.
     .venv\\Scripts\\python.exe consola.py --puerto COM6   (sólo esta vez, no se guarda)
     .venv\\Scripts\\python.exe consola.py --sin-salida    (sin luces, sólo la pantalla)
     .venv\\Scripts\\python.exe consola.py --no-abrir      (no abre el navegador)
+    .venv\\Scripts\\python.exe consola.py --osc 9001 --os2l 0   (control remoto sólo esta vez)
 
 Se abre en http://localhost:8765 . Ctrl+C para cerrar (apaga las luces y desconecta).
 """
@@ -24,6 +25,7 @@ from controldmx.motor import Motor
 from controldmx.patch import RUTA_SHOWS, Patch
 from controldmx.salidas import (SALIDAS, SalidaArtNet, SalidaBluetooth, SalidaMultiple, SalidaNula,
                                 activar_registro, crear_salida, normalizar_config)
+from controldmx.remoto import Remoto, ips_locales, normalizar_remoto
 from controldmx.servidor import Consola
 
 RAIZ = Path(__file__).resolve().parent
@@ -47,6 +49,10 @@ def main() -> None:
     p.add_argument("--http", type=int, default=8765, help="puerto de la pantalla web")
     p.add_argument("--red", action="store_true",
                    help="aceptar pantallas de otros equipos de la red (tablet)")
+    p.add_argument("--osc", type=int, metavar="PUERTO",
+                   help="puerto UDP de OSC sólo esta vez (0 = apagado; si no, el de la ventana Remoto)")
+    p.add_argument("--os2l", type=int, metavar="PUERTO",
+                   help="puerto TCP para VirtualDJ (OS2L) sólo esta vez (0 = apagado)")
     p.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
     p.add_argument("--show", default=SHOW_POR_DEFECTO, help="archivo del show")
     args = p.parse_args()
@@ -69,7 +75,12 @@ def main() -> None:
         config = normalizar_config(guardada)
     except (ValueError, OSError) as exc:
         print(f"config.json no se pudo leer ({exc}): uso la configuración por defecto")
-        config = normalizar_config({})
+        guardada, config = {}, normalizar_config({})
+    try:
+        config_remoto = normalizar_remoto(guardada.get("remoto") if isinstance(guardada, dict) else None)
+    except ValueError as exc:
+        print(f"Control remoto en config.json no sirve ({exc}): uso el de fábrica")
+        config_remoto = normalizar_remoto({})
     pisar = {k: v for k, v in (("salida", args.salida), ("puerto_bt", args.puerto),
                                ("puerto_usb", args.puerto_usb), ("tasa", args.tasa)) if v is not None}
     if args.sin_salida:
@@ -91,11 +102,19 @@ def main() -> None:
     guardar_config = None if (args.sin_salida or args.show != SHOW_POR_DEFECTO) else ruta_config
     consola = Consola(motor, salida, patch, ruta_show, show,
                       fabrica_salida=fabrica, config=config_sesion, ruta_config=guardar_config)
+    pisar_remoto = {k: v for k, v in (("puerto_osc", args.osc), ("puerto_os2l", args.os2l)) if v is not None}
+    remoto = Remoto(consola, config_remoto, ruta_config=guardar_config, red_forzada=args.red, pisar=pisar_remoto)
 
     host = "0.0.0.0" if args.red else "127.0.0.1"
     url = f"http://localhost:{args.http}"
     print(f"ControlDMX en {url}  —  show: {show.get('nombre')} ({len(patch.equipos)} equipos)"
           f"  —  salida: {salida.nombre}  —  Ctrl+C para cerrar\nRegistro del enlace: {ruta_registro}")
+    ef = remoto.efectiva()
+    print("Control remoto: " + "  ·  ".join([
+        f"VirtualDJ (OS2L) TCP {ef['puerto_os2l']}" if ef["os2l"] else "VirtualDJ apagado",
+        f"OSC UDP {ef['puerto_osc']}" if ef["osc"] else "OSC apagado",
+        "celular: " + (", ".join(f"http://{ip}:{args.http}/movil" for ip in ips_locales()) or "sin red")
+        if remoto.red else "celular no permitido (ventana Remoto)"]))
     if not args.no_abrir:
         webbrowser.open(url)
     async def correr():
@@ -103,6 +122,7 @@ def main() -> None:
         runner = web.AppRunner(consola.aplicacion())
         await runner.setup()
         await web.TCPSite(runner, host, args.http).start()
+        await remoto.abrir_red(runner, args.http)        # celular permitido: también en las IP de la red
         try:
             await consola.cierre.wait()
         finally:

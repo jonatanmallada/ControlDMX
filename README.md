@@ -62,6 +62,33 @@ sumar una salida nueva en `controldmx/salidas.py`.
 **Akai APC mini** (mk1 y mk2) y **Korg nanoKONTROL2** con plantilla lista; cualquier otro con
 **Aprender**. Funcionan con Chrome o Edge (Web MIDI), sin instalar nada.
 
+## Control remoto: celular, VirtualDJ y OSC
+
+Todo se configura en la ventana **Remoto** (barra de arriba) y queda guardado en `config.json`
+(clave `remoto`). Lo que llega de afuera hace exactamente lo mismo que tocar la consola.
+
+- **Celular o tablet**: en Remoto tocá **Permitir el celular** (la consola pasa a aceptar equipos
+  de la red, sin reiniciar) y escaneá el **código QR** con el celular conectado al mismo Wi-Fi. Se
+  abre `http://IP_DE_LA_PC:8765/movil`: estado (BPM, escena), escenas de la cola, favoritas
+  (apretado largo) y todas, TAP, blackout, cues, los 8 ejecutores, gran master y un pad de posición
+  para las cabezas elegidas. La primera vez Windows puede pedir permiso del firewall para Python
+  (marcá «Redes privadas»).
+- **VirtualDJ (OS2L)**: la consola escucha en TCP **7777** y se anuncia en la red
+  (`_os2l._tcp`), así que VirtualDJ la encuentra solo (en sus opciones, `os2l` activado). Si no,
+  poné en `os2lDirectIp` la dirección que muestra la ventana Remoto (p. ej. `127.0.0.1:7777`).
+  Con cada golpe, el **BPM y la fase** de las escenas quedan exactos, sin micrófono. Botones
+  (`os2l_button "nombre"`): `blackout`, `tap`, `go`, `atras`, `siguiente`, `parar`,
+  `ejecutor 1`…`ejecutor 8`, `escena Nombre` o `escena 3`, o el nombre de una escena.
+  Comandos (`os2l_cmd`): id 0 = gran master, 1 a 8 = fader del ejecutor.
+- **OSC** (Companion / Stream Deck, TouchOSC, QLab…): UDP **9000**. Direcciones:
+  `/dmx/blackout 1|0`, `/dmx/escena "nombre"`, `/dmx/escena/N`, `/dmx/escena/parar`, `/dmx/tap`,
+  `/dmx/bpm 128`, `/dmx/velocidad 1.0`, `/dmx/ejecutor/N 1|0` (flash), `/dmx/ejecutor/N/nivel 0..1`,
+  `/dmx/master 0..1`, `/dmx/cola/play|parar|siguiente`, `/dmx/cue/go`, `/dmx/cue/atras`.
+  Acepta bundles; los botones que mandan 1 al apretar y 0 al soltar funcionan tal cual.
+
+Sin «Permitir el celular», VirtualDJ y OSC escuchan sólo en esta PC (127.0.0.1). Para una sola
+sesión: `consola.py --osc PUERTO --os2l PUERTO` (0 = apagado).
+
 ## Instalación (Windows)
 
 1. Instalá **Python 3.10 o más nuevo** desde [python.org](https://www.python.org/downloads/),

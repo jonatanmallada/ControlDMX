@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>ControlDMX · Celular</title>
+<link rel="icon" type="image/png" href="/web/icono.png">
+<meta name="theme-color" content="#14161b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/web/movil.css">
+</head>
+<body>
+<header class="m-barra">
+  <span class="m-led" id="m-led" title="Conexión con la consola"></span>
+  <div class="m-vivo"><span class="m-rotulo">En vivo</span><strong id="m-escena">—</strong></div>
+  <div class="m-bpm"><b id="m-bpm">—</b><span>BPM</span><i id="m-pulso"></i></div>
+</header>
+
+<section class="m-rapidos">
+  <button class="m-tecla m-tap" id="m-tap">TAP</button>
+  <button class="m-tecla m-peligro" id="m-blackout">Blackout</button>
+  <button class="m-tecla" id="m-atras" title="Cue anterior">◀ Cue</button>
+  <button class="m-tecla m-go" id="m-go" title="Cue siguiente">GO ▶</button>
+</section>
+
+<nav class="m-pestanas" id="m-pestanas">
+  <button data-p="escenas">Escenas</button><button data-p="ejecutores">Ejecutores</button><button data-p="master">Master</button><button data-p="posicion">Posición</button>
+</nav>
+
+<main class="m-cuerpo">
+  <section id="p-escenas" class="m-panel">
+    <div class="m-cola-botones">
+      <button class="m-tecla chica" id="m-cola-play">▶ Cola</button>
+      <button class="m-tecla chica" id="m-cola-sig">Siguiente ⏭</button>
+      <button class="m-tecla chica" id="m-quitar">Quitar escena</button>
+    </div>
+    <div id="m-escenas"></div>
+    <p class="m-ayuda">Dejá apretada una escena para marcarla como favorita (★) en este celular.</p>
+  </section>
+
+  <section id="p-ejecutores" class="m-panel" hidden>
+    <div class="m-ejecutores" id="m-ejecutores"></div>
+  </section>
+
+  <section id="p-master" class="m-panel" hidden>
+    <div class="m-master">
+      <div class="m-fader" id="m-gm" role="slider" aria-label="Gran master" tabindex="0"><div class="m-fader-luz"></div><div class="m-fader-perilla"></div></div>
+      <div class="m-master-datos">
+        <span class="m-rotulo">Gran master</span>
+        <b id="m-gm-valor">—</b>
+        <button class="m-tecla" id="m-gm-fl">A fondo</button>
+        <button class="m-tecla" id="m-gm-cero">A cero</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="p-posicion" class="m-panel" hidden>
+    <div class="m-chips" id="m-cabezas"></div>
+    <div class="m-pad" id="m-pad"><div class="m-pad-cruz"></div><div class="m-pad-punto" id="m-pad-punto"></div></div>
+    <div class="m-pad-botones">
+      <button class="m-tecla chica" id="m-centro">Al centro</button>
+      <button class="m-tecla chica" id="m-soltar">Soltar (vuelve a la escena)</button>
+    </div>
+  </section>
+</main>
+
+<div class="m-aviso" id="m-aviso" role="status" hidden></div>
+<script src="/web/movil.js"></script>
+</body>
+</html>
