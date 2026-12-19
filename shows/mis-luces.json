@@ -21,7 +21,7 @@
       "id": "",
       "nombre": ""
     },
-    "humo": 0,
+    "humo": 75,
     "soportes": [
       {
         "id": "t",
@@ -31,7 +31,7 @@
         "z": -2.0,
         "altura": 2.0,
         "barra": 1.8,
-        "posiciones": 6,
+        "posiciones": 12,
         "giro": 0.0
       }
     ],
@@ -39,9 +39,9 @@
     "montajes": {
       "1": {
         "soporte": "t",
-        "posicion": 1,
+        "posicion": 4,
         "lado": "superior",
-        "desplazamiento": -0.75,
+        "desplazamiento": -0.375,
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
@@ -53,9 +53,9 @@
       },
       "2": {
         "soporte": "t",
-        "posicion": 2,
+        "posicion": 9,
         "lado": "superior",
-        "desplazamiento": -0.45,
+        "desplazamiento": 0.375,
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
@@ -67,9 +67,9 @@
       },
       "3": {
         "soporte": "t",
-        "posicion": 3,
+        "posicion": 11,
         "lado": "inferior",
-        "desplazamiento": -0.15,
+        "desplazamiento": 0.675,
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
@@ -81,9 +81,9 @@
       },
       "4": {
         "soporte": "t",
-        "posicion": 4,
+        "posicion": 9,
         "lado": "inferior",
-        "desplazamiento": 0.15,
+        "desplazamiento": 0.375,
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
@@ -95,9 +95,9 @@
       },
       "5": {
         "soporte": "t",
-        "posicion": 5,
+        "posicion": 2,
         "lado": "inferior",
-        "desplazamiento": 0.45,
+        "desplazamiento": -0.675,
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
@@ -112,7 +112,15 @@
   "escenas": {
     "cola": [
       {
-        "nombre": "Brasas",
+        "nombre": "Nebulosa",
+        "duracion": 60.0
+      },
+      {
+        "nombre": "Bosque encantado",
+        "duracion": 60.0
+      },
+      {
+        "nombre": "Atardecer dorado",
         "duracion": 60.0
       }
     ],

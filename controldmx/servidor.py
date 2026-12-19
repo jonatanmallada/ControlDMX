@@ -1436,7 +1436,16 @@ class Consola:
                     mensaje["interfaz"] = self.salida.estado()
                     mensaje["escenas"] = self.reproductor.estado()     # cola: escena y tiempo restante
                     mensaje["prendido"] = self.que_esta_prendido()      # indicador de la barra
-                await self.difundir(mensaje)
+                # con tope: una pantalla colgada nunca deja al resto sin salida en vivo
+                await asyncio.wait_for(self.difundir(mensaje), timeout=3)
+            except asyncio.CancelledError:
+                # 2026-12-19: el refresco se cortó solo y el 3D y el Monitor quedaron sin valores
+                # (las luces seguían). Una cancelación que se escapa de un envío a una pantalla
+                # que se cerró no tiene que matar el refresco; sólo el cierre de la consola.
+                tarea = asyncio.current_task()
+                if tarea is not None and tarea.cancelling():
+                    raise
+                logging.getLogger("controldmx.enlace").warning("refresco de pantallas: envío cancelado, sigue")
             except Exception:                  # nunca dejar de refrescar por un error suelto
                 logging.getLogger("controldmx.enlace").exception("error al refrescar pantallas")
 
@@ -1474,7 +1483,23 @@ class Consola:
 
         async def al_iniciar(app):
             self.salida.iniciar()
-            app["refresco"] = asyncio.create_task(self.refrescar(app))
+            cerrando = self._cerrando = {"si": False}
+
+            def arrancar_refresco():
+                tarea = asyncio.create_task(self.refrescar(app))
+
+                def si_termina(t):
+                    # el refresco nunca tendría que terminar mientras la consola anda: si se
+                    # corta (pasó el 2026-12-19), se anota y se vuelve a arrancar
+                    if cerrando["si"]:
+                        return
+                    falla = None if t.cancelled() else t.exception()
+                    logging.getLogger("controldmx.enlace").error(
+                        "el refresco de pantallas se cortó (%s): se vuelve a arrancar", falla or "cancelado")
+                    self._refresco = arrancar_refresco()
+                tarea.add_done_callback(si_termina)
+                return tarea
+            self._refresco = arrancar_refresco()
             app["wifi"] = asyncio.create_task(self.vigilar_wifi(app))
             app["ritmo"] = asyncio.create_task(servidor_ritmo.ciclo(self))
             app["cues"] = asyncio.create_task(self.vigilar_cues(app))
@@ -1482,7 +1507,10 @@ class Consola:
 
         async def al_cerrar(app):
             self.humo.apagar()                       # el humo nunca queda prendido al cerrar
-            app["refresco"].cancel()
+            if getattr(self, "_cerrando", None):
+                self._cerrando["si"] = True
+            if getattr(self, "_refresco", None):
+                self._refresco.cancel()
             app["wifi"].cancel()
             app["ritmo"].cancel()
             app["cues"].cancel()
