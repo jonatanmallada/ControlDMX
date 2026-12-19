@@ -19,8 +19,7 @@
   },
   "notas": [
     "Mapeado probando canal por canal con la luz; los canales sin tramos se cargaron como 0–255.",
-    "En 15 canales las dos caras comparten el color.",
-    "19/12/2026: probado con la luz, el orden de color es verde (7), azul (8, se ve violeta), rojo (9), blanco (10)."
+    "En 15 canales las dos caras comparten el color."
   ],
   "modos": [
     {
@@ -56,34 +55,24 @@
           "atributo": "obturador",
           "nombre": "Estrobo",
           "rangos": [
-            {
-              "desde": 0,
-              "hasta": 10,
-              "nombre": "Sin estrobo",
-              "tipo": "abierto"
-            },
-            {
-              "desde": 11,
-              "hasta": 255,
-              "nombre": "Estrobo lento → rápido",
-              "tipo": "estrobo"
-            }
+            { "desde": 0, "hasta": 10, "nombre": "Sin estrobo", "tipo": "abierto" },
+            { "desde": 11, "hasta": 255, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" }
           ]
         },
         {
           "n": 7,
+          "atributo": "color.rojo",
+          "nombre": "Rojo"
+        },
+        {
+          "n": 8,
           "atributo": "color.verde",
           "nombre": "Verde"
         },
         {
-          "n": 8,
+          "n": 9,
           "atributo": "color.azul",
           "nombre": "Azul"
-        },
-        {
-          "n": 9,
-          "atributo": "color.rojo",
-          "nombre": "Rojo"
         },
         {
           "n": 10,
