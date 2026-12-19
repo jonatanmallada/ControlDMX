@@ -366,12 +366,14 @@ class PruebasEscenas(unittest.TestCase):
         # Double-Face (cara 1): el haz de la escena tiene que quedar donde quedaría con la
         # cabeza derecha, con cualquier inclinación y en cualquier punto del movimiento
         for incl in (8, 25, -15):
-            for pan, tilt in ((0, 0), (0.6, -0.5), (-0.8, 0.4), (0.3, 1.0)):
+            # (0.3, 0.6): con el recorrido medido de la luz real (170°, 19/12/2026) el tilt alto
+            # con −15° de inclinación queda fuera del recorrido y se recorta
+            for pan, tilt in ((0, 0), (0.6, -0.5), (-0.8, 0.4), (0.3, 0.6)):
                 a = Aspecto(pan=pan, tilt=tilt)
                 derecha = self._haz(5, {"tilt_base": 50}, a)
                 inclinada = self._haz(5, {"tilt_base": 50, "inclinacion": incl}, a)
                 with self.subTest(inclinacion=incl, pan=pan, tilt=tilt):
-                    # redondeo DMX: 540°/255 de pan y 190°/255 de tilt
+                    # redondeo DMX: 540°/255 de pan y el recorrido de tilt del perfil /255
                     self.assertLess(self._angulo(derecha, inclinada), 2.0)
 
     def test_tilt_base_descuenta_la_inclinacion(self):
@@ -383,7 +385,8 @@ class PruebasEscenas(unittest.TestCase):
         e = next(x for x in RESUMEN if x["numero"] == 5)
         escribir_equipo(u, e, a, False, {"tilt_base": 50, "inclinacion": 25})
         tilt = next(u[e["inicio"] - 1 + i] for i, c in enumerate(e["canales"]) if c["atributo"] == "posicion.tilt")
-        self.assertAlmostEqual(tilt, 127.5 + 25 / 190 * 255, delta=1, msg="tilt 25° (50 − 25)")
+        recorrido = e["fisico"].get("tilt_grados", 190)     # 170° medidos con la luz (19/12/2026)
+        self.assertAlmostEqual(tilt, 127.5 + 25 / recorrido * 255, delta=1, msg="tilt 25° (50 − 25)")
         self.assertLess(self._angulo(derecha, self._haz(5, {"tilt_base": 50, "inclinacion": 25}, a)), 1.0)
 
     def test_doble_cabeza_inclinada_se_acerca(self):
