@@ -3,58 +3,50 @@
   "version": 1,
   "escenario": {
     "lugar": {
-      "ancho": 25.0,
-      "fondo": 20.0,
-      "alto": 10.0,
-      "paredes": false
+      "ancho": 5.0,
+      "fondo": 6.0,
+      "alto": 2.6,
+      "paredes": true,
+      "techo": true
     },
-    "tarimas": [
-      {
-        "id": "tarima1",
-        "nombre": "Módulo 1",
-        "forma": "rectangular",
-        "ancho": 8.0,
-        "fondo": 3.5,
-        "alto": 1.75,
-        "x": 0.85,
-        "z": -7.5,
-        "giro": 0.0
-      }
-    ],
+    "tarimas": [],
     "tarima": {
-      "id": "tarima1",
-      "nombre": "Módulo 1",
       "forma": "rectangular",
-      "ancho": 8.0,
-      "fondo": 3.5,
-      "alto": 1.75,
-      "x": 0.85,
-      "z": -7.5,
-      "giro": 0.0
+      "ancho": 0.0,
+      "fondo": 0.0,
+      "alto": 0.0,
+      "x": 0.0,
+      "z": 0.0,
+      "giro": 0.0,
+      "id": "",
+      "nombre": ""
     },
-    "humo": 100,
+    "humo": 0,
     "soportes": [
       {
         "id": "t",
         "nombre": "Trípode con barra T",
         "tipo": "tripode",
-        "x": 3.85,
-        "z": -6.35,
-        "altura": 2.2,
+        "x": 0.0,
+        "z": -2.0,
+        "altura": 2.0,
         "barra": 1.8,
         "posiciones": 6,
         "giro": 0.0
       }
     ],
+    "objetos": [],
     "montajes": {
       "1": {
         "soporte": "t",
         "posicion": 1,
         "lado": "superior",
         "desplazamiento": -0.75,
-        "altura": 2.2,
-        "giro": -13.0,
-        "inclinacion": 25.0,
+        "altura": 2.0,
+        "desplazamiento_z": 0.0,
+        "giro_posicion": 0.0,
+        "giro": 0.0,
+        "inclinacion": 10.0,
         "tilt_base": 100.0,
         "invertir_pan": false,
         "invertir_tilt": false
@@ -64,9 +56,11 @@
         "posicion": 2,
         "lado": "superior",
         "desplazamiento": -0.45,
-        "altura": 2.2,
-        "giro": 8.0,
-        "inclinacion": 25.0,
+        "altura": 2.0,
+        "desplazamiento_z": 0.0,
+        "giro_posicion": 0.0,
+        "giro": 0.0,
+        "inclinacion": 10.0,
         "tilt_base": 100.0,
         "invertir_pan": false,
         "invertir_tilt": false
@@ -74,9 +68,11 @@
       "3": {
         "soporte": "t",
         "posicion": 3,
-        "lado": "superior",
+        "lado": "inferior",
         "desplazamiento": -0.15,
-        "altura": 2.2,
+        "altura": 2.0,
+        "desplazamiento_z": 0.0,
+        "giro_posicion": 0.0,
         "giro": 0.0,
         "inclinacion": 0.0,
         "tilt_base": 45.0,
@@ -86,11 +82,13 @@
       "4": {
         "soporte": "t",
         "posicion": 4,
-        "lado": "superior",
+        "lado": "inferior",
         "desplazamiento": 0.15,
-        "altura": 2.2,
+        "altura": 2.0,
+        "desplazamiento_z": 0.0,
+        "giro_posicion": 0.0,
         "giro": 0.0,
-        "inclinacion": 8.0,
+        "inclinacion": 0.0,
         "tilt_base": 100.0,
         "invertir_pan": false,
         "invertir_tilt": false
@@ -98,9 +96,11 @@
       "5": {
         "soporte": "t",
         "posicion": 5,
-        "lado": "superior",
+        "lado": "inferior",
         "desplazamiento": 0.45,
-        "altura": 2.2,
+        "altura": 2.0,
+        "desplazamiento_z": 0.0,
+        "giro_posicion": 0.0,
         "giro": 0.0,
         "inclinacion": 0.0,
         "tilt_base": 100.0,
@@ -110,7 +110,12 @@
     }
   },
   "escenas": {
-    "cola": [],
+    "cola": [
+      {
+        "nombre": "Brasas",
+        "duracion": 60.0
+      }
+    ],
     "bucle": true,
     "bpm": 201.0,
     "velocidad": 0.9,
@@ -218,16 +223,16 @@
       "modo": "10 canales",
       "direccion": 43,
       "reservado_canales": 0,
-      "nota": "Llaves DIP 1, 2, 5 y 6 en ON; llave 10 en OFF"
+      "nota": "Llaves DIP 1, 2, 4 y 6 en ON; llave 10 en OFF"
     },
     {
       "numero": 5,
       "nombre": "Double-Face",
       "perfil": "generico/double-face",
-      "modo": "15 canales",
+      "modo": "17 canales",
       "direccion": 61,
       "reservado_canales": 0,
-      "nota": "Modo 15 canales, dirección 061"
+      "nota": "Menú: modo 17 canales (también tiene 9), dirección 061"
     }
   ]
 }

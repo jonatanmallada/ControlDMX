@@ -3,7 +3,7 @@
   "modelo": "Double-Face Mini Moving Head",
   "codigo": "",
   "tipo": "cabeza_movil",
-  "fuente": "Mapeado con la luz real en ControlDMX (17/12/2026); punto de partida: perfil QLC+ Lixada 5LED Beam Wash Double Sides",
+  "fuente": "Probado canal por canal con la luz real en ControlDMX (19/12/2026)",
   "fisico": {
     "forma": "doble_cara",
     "pan_grados": 540,
@@ -19,9 +19,177 @@
   },
   "notas": [
     "Mapeado probando canal por canal con la luz; los canales sin tramos se cargaron como 0–255.",
-    "En 15 canales las dos caras comparten el color."
+    "En 15 canales las dos caras comparten el color.",
+    "19/12/2026: la luz tiene modos de 9 y 17 canales (no 15). Canales 1–13 probados con la luz; 14–17 por confirmar."
   ],
   "modos": [
+    {
+      "nombre": "17 canales",
+      "canales": [
+        {
+          "n": 1,
+          "nombre": "Pan (izquierda / derecha)",
+          "atributo": "posicion.pan"
+        },
+        {
+          "n": 2,
+          "nombre": "Pan fino",
+          "atributo": "posicion.pan_fino"
+        },
+        {
+          "n": 3,
+          "nombre": "Tilt (arriba / abajo) y giro continuo",
+          "atributo": "posicion.tilt",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 127,
+              "nombre": "Posición arriba / abajo",
+              "tipo": "posicion"
+            },
+            {
+              "desde": 128,
+              "hasta": 177,
+              "nombre": "Giro continuo hacia un lado (rápido → lento)",
+              "tipo": "giro"
+            },
+            {
+              "desde": 178,
+              "hasta": 255,
+              "nombre": "Giro continuo hacia el otro lado (lento → rápido)",
+              "tipo": "giro"
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "nombre": "Tilt fino",
+          "atributo": "posicion.tilt_fino"
+        },
+        {
+          "n": 5,
+          "nombre": "Intensidad general",
+          "atributo": "intensidad"
+        },
+        {
+          "n": 6,
+          "nombre": "Rojo cara 1",
+          "atributo": "color.rojo",
+          "celda": "Cara 1"
+        },
+        {
+          "n": 7,
+          "nombre": "Verde cara 1",
+          "atributo": "color.verde",
+          "celda": "Cara 1"
+        },
+        {
+          "n": 8,
+          "nombre": "Azul cara 1",
+          "atributo": "color.azul",
+          "celda": "Cara 1"
+        },
+        {
+          "n": 9,
+          "nombre": "Blanco cara 1",
+          "atributo": "color.blanco",
+          "celda": "Cara 1"
+        },
+        {
+          "n": 10,
+          "nombre": "Rojo cara 2",
+          "atributo": "color.rojo",
+          "celda": "Cara 2"
+        },
+        {
+          "n": 11,
+          "nombre": "Verde cara 2",
+          "atributo": "color.verde",
+          "celda": "Cara 2"
+        },
+        {
+          "n": 12,
+          "nombre": "Azul cara 2",
+          "atributo": "color.azul",
+          "celda": "Cara 2"
+        },
+        {
+          "n": 13,
+          "nombre": "Blanco cara 2",
+          "atributo": "color.blanco",
+          "celda": "Cara 2"
+        },
+        {
+          "n": 14,
+          "nombre": "Velocidad de movimiento (por confirmar)",
+          "atributo": "posicion.velocidad",
+          "nota": "0 = más rápido, 255 = más lento según la tabla del modelo parecido"
+        },
+        {
+          "n": 15,
+          "nombre": "Estrobo (por confirmar)",
+          "atributo": "obturador",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 8,
+              "hasta": 255,
+              "nombre": "Estrobo lento → rápido",
+              "tipo": "estrobo"
+            }
+          ]
+        },
+        {
+          "n": 16,
+          "nombre": "Programas automáticos / sonido (por confirmar)",
+          "atributo": "efecto.programa",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 7,
+              "nombre": "Manual (DMX)",
+              "tipo": "apagado"
+            },
+            {
+              "desde": 8,
+              "hasta": 127,
+              "nombre": "Automático",
+              "tipo": "programa"
+            },
+            {
+              "desde": 128,
+              "hasta": 255,
+              "nombre": "Por sonido",
+              "tipo": "programa"
+            }
+          ]
+        },
+        {
+          "n": 17,
+          "nombre": "Reset (por confirmar)",
+          "atributo": "control",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 249,
+              "nombre": "Normal",
+              "tipo": "otro"
+            },
+            {
+              "desde": 250,
+              "hasta": 255,
+              "nombre": "Reiniciar (mantener 3–5 s)",
+              "tipo": "otro"
+            }
+          ]
+        }
+      ]
+    },
     {
       "nombre": "15 canales",
       "canales": [
@@ -55,8 +223,18 @@
           "atributo": "obturador",
           "nombre": "Estrobo",
           "rangos": [
-            { "desde": 0, "hasta": 10, "nombre": "Sin estrobo", "tipo": "abierto" },
-            { "desde": 11, "hasta": 255, "nombre": "Estrobo lento → rápido", "tipo": "estrobo" }
+            {
+              "desde": 0,
+              "hasta": 10,
+              "nombre": "Sin estrobo",
+              "tipo": "abierto"
+            },
+            {
+              "desde": 11,
+              "hasta": 255,
+              "nombre": "Estrobo lento → rápido",
+              "tipo": "estrobo"
+            }
           ]
         },
         {
