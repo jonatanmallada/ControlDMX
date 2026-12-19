@@ -524,6 +524,25 @@ button:focus-visible, .fader:focus-visible { outline: 2px solid var(--gel); outl
 }
 .cola-acciones button:hover { color: var(--tinta); border-color: var(--tenue); }
 .cola-pie { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+/* grupos de escenas en bucle (2026-12-19; los mismos que se arman en el celular) */
+.grupos-esc { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--linea); }
+.grupos-esc .cola-cabecera { align-items: baseline; }
+.grupos-esc .cola-cabecera .rotulo { font-size: 11px; }
+.gr-lista { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.gr-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,.22); border: 1px solid transparent; }
+.gr-item.sonando { border-color: var(--gel); background: rgba(255,61,127,.08); }
+.gr-play { width: 40px; min-height: 40px; padding: 0; font-size: 16px; flex: none; }
+.gr-texto { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gr-nom { font: inherit; font-size: 14px; font-weight: 600; color: var(--tinta); background: none; border: 1px solid transparent; border-radius: 5px; padding: 1px 4px; margin-left: -5px; }
+.gr-nom:hover, .gr-nom:focus { border-color: var(--linea-2); background: var(--hundido); outline: none; }
+.gr-texto span { font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gr-franja { display: flex; height: 4px; border-radius: 2px; overflow: hidden; gap: 1px; }
+.gr-franja i { flex: 1; }
+.gr-seg { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--tenue); }
+.gr-seg input { width: 50px; height: 28px; padding: 0 4px; font: inherit; color: var(--tinta); background: var(--hundido); border: 1px solid var(--linea-2); border-radius: 5px; }
+.gr-nuevo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gr-nuevo input { grid-column: 1 / -1; height: 32px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--tinta); background: var(--hundido); border: 1px solid var(--linea-2); border-radius: 7px; }
+.gr-nuevo .tecla { padding: 0 6px; font-size: 12px; }
 
 .agregar-luz {
   display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-radius: 12px;

@@ -412,6 +412,35 @@ La página del celular está probada en Chrome con 360×740, 320×568 y acostada
 en pantallas angostas los botones se achican sin partirse en dos renglones, y acostado la
 parte de arriba ocupa menos y el pad de posición queda al lado de sus botones.
 
+### Grupos de escenas en bucle (2026-12-19)
+
+Un **grupo** es una lista ordenada de escenas (automáticas o «mis escenas») que se pasan solas,
+**en bucle**, cada una los **segundos por escena** que elijas, de **10 a 120**. Se guarda en el
+show (clave `grupos_escenas`, aparte de los grupos de luces): lo ven todas las pantallas, viaja
+con el show y entra en **Versiones / Deshacer**.
+
+- **En el celular**, pestaña **Grupos**: cada grupo con un ▶ grande para reproducirlo en bucle
+  (el que suena se marca y su botón pasa a ■). Arriba, el que está sonando: escena, «2 de 5»,
+  cuánto falta y **■ Detener / ⏭ Siguiente**. **＋ Nuevo grupo** lo crea («Grupo 1», «Grupo 2»…)
+  y abre el editor: nombre, deslizador de **segundos por escena** (de a 5 s, con −5 / +5 y lo que
+  dura la vuelta completa), las escenas del grupo (quitar ✕, ordenar con ↑↓ o arrastrando la
+  manija ⠿) y abajo las 200 escenas con búsqueda y filtros rápidos (favoritas del celular, mis
+  escenas, energía, velocidad y color); tocar una la suma al final y «＋ Sumar estas N» suma
+  todas las que se ven. Acostado, el grupo queda a la izquierda y las escenas a la derecha.
+- **En la PC**, pestaña Escenas, bloque **Grupos** (arriba de la cola): ▶ / ■, nombre y
+  segundos editables, ＋ suma al grupo las escenas filtradas, ✕ borra (dos toques). Un grupo
+  nuevo se crea **con lo filtrado** o **con la cola** (con la duración de la cola redondeada a 5 s,
+  entre 10 y 120). La cabecera de la cola dice qué grupo tiene cargado.
+- **Reproducir grupo** carga el grupo en la cola (en bucle) y lo arranca; apaga «Al ritmo». Si se
+  edita el grupo que suena, la cola cambia **sin cortar la escena que anda**: sigue desde ella en
+  el orden nuevo; si se la quitó, termina su tiempo y sigue la que quedó en su lugar. Vaciar el
+  grupo que suena para la cola. Armar la cola a mano (o poner una escena suelta) deja de ser el
+  grupo; borrar el grupo no apaga las luces.
+- Mensajes del servidor (`controldmx/grupos_escenas.py`): `grupo_escenas_crear`, `_renombrar`,
+  `_editar` (`escenas` = lista entera, `agregar`, `segundos`), `_borrar`, `_reproducir`; detener y
+  siguiente son `cola_detener` / `cola_siguiente`. El estado de escenas trae `grupos`, `grupo`
+  (el cargado en la cola) y `grupo_sonando`.
+
 ### Pruebas sin equipos
 
 `python -m unittest discover -s pruebas -t .` incluye pruebas de integración que no

@@ -36,7 +36,7 @@
 </section>
 
 <nav class="m-pestanas" id="m-pestanas">
-  <button data-p="escenas">Escenas</button><button data-p="ejecutores">Ejecutores</button><button data-p="master">Master</button><button data-p="posicion">Posición</button>
+  <button data-p="escenas">Escenas</button><button data-p="grupos">Grupos</button><button data-p="ejecutores">Ejecutores</button><button data-p="master">Master</button><button data-p="posicion">Posición</button>
 </nav>
 
 <main class="m-cuerpo">
@@ -48,6 +48,17 @@
     </div>
     <div id="m-escenas"></div>
     <p class="m-ayuda">Dejá apretada una escena para marcarla como favorita (★) en este celular.</p>
+  </section>
+
+  <section id="p-grupos" class="m-panel" hidden>
+    <!-- grupos de escenas en bucle (movil.js · grupos_escenas.py): lista y editor -->
+    <div id="g-lista-vista">
+      <div class="g-sonando" id="g-sonando" hidden></div>
+      <div id="g-lista"></div>
+      <button class="m-tecla g-nuevo" id="g-nuevo">＋ Nuevo grupo</button>
+      <p class="m-ayuda">Un grupo es una lista de escenas que se pasan solas, en bucle, cada una los segundos que elijas (10 a 120). Se guarda en el show: lo ven todas las pantallas.</p>
+    </div>
+    <div id="g-editor" class="g-editor" hidden></div>
   </section>
 
   <section id="p-ejecutores" class="m-panel" hidden>

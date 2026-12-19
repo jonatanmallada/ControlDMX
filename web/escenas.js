@@ -137,6 +137,7 @@ function grupos(lista) {
 
 function pintarLista() {
   const visibles = e.lista.filter(pasaFiltros);
+  if (typeof pintarGrupos === "function" && $("gr-lista")) setTimeout(pintarGrupos, 0);
   $("esc-cuenta").textContent = `${visibles.length} de ${e.lista.length} escenas`;
   if (!visibles.length) {
     $("energias").innerHTML = `<div class="cola-vacia">Ninguna escena con estos filtros. ${filtros.favoritas && !favoritas.size ? "Marcá favoritas con ☆ en cada escena." : "Tocá «Ver todas»."}</div>`;
@@ -215,6 +216,7 @@ function pintarEstado() {
   $("esc-fundido-v").textContent = `${Number(e.fundido).toFixed(1)} s`;
   $("esc-activa").textContent = e.activa || "Sin escena";
   $("cola-bucle").checked = e.bucle;
+  $("cola-titulo").textContent = e.grupo ? `Cola · grupo ${e.grupo}` : "Cola";
   $("cola-play").classList.toggle("activo", e.cola_activa);
   $("energias").querySelectorAll(".tarjeta").forEach((t) =>
     t.classList.toggle("activa", t.dataset.nombre === e.activa));
@@ -293,6 +295,76 @@ $("grabar-faders").onclick = () => grabar("faders");
 $("grabar-salida").onclick = () => grabar("salida");
 $("limpiar-faders").onclick = () => enviar({ tipo: "todo_a_cero" });
 
+// ------------------------------------------------------- grupos de escenas
+// Los mismos grupos que se arman en el celular (grupos_escenas.py): listar, reproducir en
+// bucle, crear con lo filtrado o con la cola, sumar lo filtrado, segundos por escena y nombre.
+
+let firmaGrupos = "";
+function pintarGrupos() {
+  const lista = e.grupos || [];
+  const firma = JSON.stringify([lista, e.grupo_sonando, filtrosFirma()]);
+  if (firma === firmaGrupos || $("gr-lista").contains(document.activeElement)) return;
+  firmaGrupos = firma;
+  const visibles = e.lista.filter(pasaFiltros).length;
+  $("gr-desde-filtro").textContent = `Con lo filtrado (${visibles})`;
+  $("gr-desde-cola").disabled = !cola.length;
+  const colores = Object.fromEntries(e.lista.map((x) => [x.nombre, x.colores]));
+  $("gr-lista").innerHTML = lista.length ? lista.map((g) => {
+    const suena = g.nombre === e.grupo_sonando;
+    return `<div class="gr-item ${suena ? "sonando" : ""}" data-n="${esc(g.nombre)}">
+      <button class="tecla gr-play ${suena ? "activo" : ""}" data-a="${suena ? "parar" : "play"}" title="${suena ? "Detener" : "Reproducir en bucle"}">${suena ? "■" : "▶"}</button>
+      <div class="gr-texto">
+        <input class="gr-nom" value="${esc(g.nombre)}" maxlength="40" aria-label="Nombre del grupo">
+        <span>${g.escenas.length} escenas · vuelta ${mmss(g.escenas.length * g.segundos)}</span>
+        <span class="gr-franja">${g.escenas.slice(0, 30).map((n) => `<i style="background:${(colores[n] || ["#5a5f6b"])[0]}"></i>`).join("")}</span>
+      </div>
+      <label class="gr-seg" title="Segundos por escena (10 a 120)"><input type="number" min="10" max="120" step="5" value="${g.segundos}"> s</label>
+      <div class="cola-acciones">
+        <button data-a="sumar" title="Sumar al grupo las escenas filtradas" aria-label="Sumar las filtradas">＋</button>
+        <button data-a="borrar" title="Borrar el grupo" aria-label="Borrar el grupo">✕</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="cola-vacia">Sin grupos todavía. Filtrá escenas y tocá «Con lo filtrado», o armalos en el celular (pestaña Grupos).</div>`;
+  $("gr-lista").querySelectorAll(".gr-item").forEach((fila) => {
+    const nombre = fila.dataset.n;
+    fila.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => {
+      const a = b.dataset.a;
+      if (a === "play") enviar({ tipo: "grupo_escenas_reproducir", nombre });
+      if (a === "parar") enviar({ tipo: "cola_detener" });
+      if (a === "sumar") {
+        const visibles = e.lista.filter(pasaFiltros).map((x) => x.nombre);
+        if (visibles.length) enviar({ tipo: "grupo_escenas_editar", nombre, agregar: visibles });
+      }
+      if (a === "borrar") {
+        if (b.dataset.confirmar) { enviar({ tipo: "grupo_escenas_borrar", nombre }); return; }
+        b.dataset.confirmar = "1"; b.classList.add("confirmar"); b.textContent = "?";
+        setTimeout(() => { delete b.dataset.confirmar; b.classList.remove("confirmar"); b.textContent = "✕"; }, 3000);
+      }
+    });
+    const seg = fila.querySelector(".gr-seg input");
+    seg.onchange = () => {
+      const v = Number(seg.value);
+      if (!(v >= 10 && v <= 120)) { C.avisar && C.avisar("Los segundos por escena van de 10 a 120"); seg.value = (e.grupos.find((g) => g.nombre === nombre) || {}).segundos; return; }
+      enviar({ tipo: "grupo_escenas_editar", nombre, segundos: v });
+    };
+    const nom = fila.querySelector(".gr-nom");
+    nom.onchange = () => { if (nom.value.trim() && nom.value.trim() !== nombre) enviar({ tipo: "grupo_escenas_renombrar", nombre, nuevo: nom.value.trim() }); };
+    nom.onkeydown = (ev) => { if (ev.key === "Enter") nom.blur(); };
+    [seg, nom].forEach((x) => x.addEventListener("blur", () => { firmaGrupos = ""; setTimeout(pintarGrupos, 0); }));
+  });
+}
+const filtrosFirma = () => JSON.stringify(filtros) + favoritas.size + cola.length;
+
+function crearGrupo(escenas) {
+  if (!escenas.length) { C.avisar && C.avisar("No hay escenas para armar el grupo"); return; }
+  const segundos = Math.max(10, Math.min(120, Math.round((Number($("cola-duracion").value) || 30) / 5) * 5));
+  enviar({ tipo: "grupo_escenas_crear", nombre: $("gr-nombre").value.trim(), escenas: escenas.slice(0, 200), segundos });
+  $("gr-nombre").value = "";
+}
+$("gr-desde-filtro").onclick = () => crearGrupo(e.lista.filter(pasaFiltros).map((x) => x.nombre));
+$("gr-desde-cola").onclick = () => crearGrupo(cola.map((x) => x.nombre));
+$("gr-nombre").onkeydown = (ev) => { if (ev.key === "Enter") $("gr-desde-filtro").click(); };
+
 let firmaPropias = "";
 window.addEventListener("dmx-escenas", (ev) => {
   e = ev.detail;
@@ -303,6 +375,7 @@ window.addEventListener("dmx-escenas", (ev) => {
   cola = e.cola.map((x) => ({ ...x }));
   bucle = e.bucle;
   pintarEstado();
+  pintarGrupos();
   const firma2 = JSON.stringify([e.cola, e.cola_activa, e.cola_indice]);
   if (firma2 !== firmaCola) { firmaCola = firma2; pintarCola(); }
   else actualizarProgreso();

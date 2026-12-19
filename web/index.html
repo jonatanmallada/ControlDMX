@@ -208,8 +208,17 @@
   </section>
   <aside class="cola">
     <section class="rt-bloque" id="al-ritmo" aria-label="Al ritmo"></section>
+    <section class="grupos-esc" aria-label="Grupos de escenas">
+      <div class="cola-cabecera"><h3>Grupos</h3><span class="rotulo">en bucle · 10 a 120 s por escena</span></div>
+      <div class="gr-lista" id="gr-lista"></div>
+      <div class="gr-nuevo">
+        <input id="gr-nombre" maxlength="40" placeholder="Nombre del grupo nuevo" aria-label="Nombre del grupo nuevo">
+        <button class="tecla chica" id="gr-desde-filtro" title="Crea un grupo con las escenas que se ven con los filtros de la izquierda">Con lo filtrado</button>
+        <button class="tecla chica" id="gr-desde-cola" title="Crea un grupo con las escenas de la cola">Con la cola</button>
+      </div>
+    </section>
     <div class="cola-cabecera">
-      <h3>Cola</h3>
+      <h3 id="cola-titulo">Cola</h3>
       <label class="bucle"><input type="checkbox" id="cola-bucle"> En bucle</label>
     </div>
     <div class="cola-botones">

@@ -37,6 +37,7 @@ from .move_in_black import MoveInBlack
 from .ritmo import AlRitmo
 from . import servidor_ritmo
 from . import servidor_linea
+from . import grupos_escenas
 from . import logos
 from .linea import Lineas
 from .patch import Equipo, Patch, PatchInvalido, guardar_json
@@ -99,6 +100,7 @@ class Consola:
             self.reproductor.poner_cola(guardado.get("cola", []), guardado.get("bucle", True))
         except ValueError:
             pass                                   # una escena que ya no existe: cola vacía
+        grupos_escenas.cargar(self, self.show)     # grupos de escenas (y cuál está en la cola)
         self.reproductor.bpm = float(guardado.get("bpm", 120))
         self.reproductor.velocidad = float(guardado.get("velocidad", 1.0))
         self.reproductor.fundido = float(guardado.get("fundido", 2.0))
@@ -182,7 +184,8 @@ class Consola:
             nombre = r.activa.nombre
             maneja = []
             if r.cola_activa and r.cola:
-                maneja.append("la cola de escenas" + (" en bucle" if r.bucle else ""))
+                maneja.append((f"el grupo «{r.grupo}»" if r.grupo else "la cola de escenas")
+                              + (" en bucle" if r.bucle else ""))
             if self.ritmo.activo:
                 maneja.append("«Al ritmo»")
             if self.lineas.sonando:
@@ -463,7 +466,8 @@ class Consola:
     def _guardar_escenas(self) -> None:
         r = self.reproductor
         self.show["escenas"] = {"cola": r.cola, "bucle": r.bucle, "bpm": r.bpm,
-                                "velocidad": r.velocidad, "fundido": r.fundido}
+                                "velocidad": r.velocidad, "fundido": r.fundido, "grupo": r.grupo}
+        self.show["grupos_escenas"] = grupos_escenas.a_lista(r)
         self.guardar_show()
 
     # ----------------------------------------------------------------- mensajes
@@ -637,6 +641,7 @@ class Consola:
             r.poner_cola(guardado.get("cola", []), guardado.get("bucle", True))
         except ValueError:
             r.poner_cola([], True)
+        grupos_escenas.cargar(self, datos)
         self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
         self.ejecutores.cargar(datos.get("ejecutores", []))
         servidor_ritmo.cargar(self, datos)
@@ -721,13 +726,13 @@ class Consola:
         self.patch = nuevo_patch
         r = self.reproductor
         sonando = r.activa.nombre if r.activa is not None and r.activa.nombre in r.propias else None
-        cola, bucle = list(r.cola), r.bucle
+        cola, bucle, grupo = list(r.cola), r.bucle, r.grupo
         r.poner_propias(self.show.get("mis_escenas", []))
         if sonando in r.propias:                 # la escena propia que suena sigue, ya adaptada
             with r._candado:
                 r.activa = r.propias[sonando]
         try:
-            r.poner_cola(cola, bucle)
+            r.poner_cola(cola, bucle, grupo=grupo)
         except ValueError:
             r.poner_cola([], bucle)
         self.ejecutores.lista = [type(e)(e.numero) for e in self.ejecutores.lista]
@@ -865,6 +870,9 @@ class Consola:
             return
         if tipo in servidor_ritmo.MENSAJES:
             await servidor_ritmo.atender(self, mensaje, origen)
+            return
+        if tipo in grupos_escenas.MENSAJES:                    # grupos de escenas (grupos_escenas.py)
+            await grupos_escenas.atender(self, mensaje, origen)
             return
         if tipo in servidor_linea.MENSAJES:                    # línea de tiempo (servidor_linea.py)
             await servidor_linea.atender(self, mensaje, origen)
@@ -1142,7 +1150,9 @@ class Consola:
                     if r.activa is not None and r.activa.nombre == nombre:
                         r.detener()
                     del r.propias[nombre]
-                    r.poner_cola([x for x in r.cola if x["nombre"] != nombre], r.bucle)
+                    grupo = r.grupo
+                    r.poner_cola([x for x in r.cola if x["nombre"] != nombre], r.bucle, grupo=grupo, seguir=True)
+                    grupos_escenas.quitar_escena(r, nombre)     # también sale de los grupos
                 elif tipo == "propia_grabar":
                     e = r.propia(mensaje["nombre"], crear=True)
                     # «faders»: lo que armaste a mano · «salida»: foto de lo que sale ahora

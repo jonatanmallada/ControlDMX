@@ -1306,6 +1306,10 @@ class Reproductor:
         self.cola_activa = False
         self._cola_indice = 0
         self._cola_desde = 0.0
+        # Grupos de escenas (grupos_escenas.py): los guarda el show; «grupo» = el que está
+        # cargado en la cola (None si la cola se armó a mano)
+        self.grupos: list[dict] = []
+        self.grupo: Optional[str] = None
         self._activada_en = reloj()
         self.propias: dict[str, EscenaPropia] = {}
         self.vista_previa: Optional[Callable[[list], list]] = None   # colores por luz de un paso
@@ -1426,7 +1430,11 @@ class Reproductor:
             return nombre
         return NOMBRES_VIEJOS.get(str(nombre), nombre)
 
-    def poner_cola(self, cola: list, bucle: bool) -> None:
+    def poner_cola(self, cola: list, bucle: bool, grupo: Optional[str] = None, seguir: bool = False) -> None:
+        """«grupo»: nombre del grupo de escenas que se carga (None = cola armada a mano).
+        «seguir»: la cola cambió mientras anda (se editó el grupo que suena): la escena
+        actual no se corta; si sigue en la cola nueva, la cola sigue desde ahí y, si no,
+        al terminar pasa a la que ahora ocupa su lugar."""
         limpia = []
         for item in cola:
             nombre = self._nombre_actual(item.get("nombre"))
@@ -1434,11 +1442,23 @@ class Reproductor:
                 raise ValueError(f"no existe la escena «{item.get('nombre')}»")
             limpia.append({"nombre": nombre, "duracion": max(5.0, min(3600.0, float(item.get("duracion", 60))))})
         with self._candado:
+            viejo = self._cola_indice
+            actual = self.activa.nombre if self.activa is not None else None
             self.cola = limpia
             self.bucle = bool(bucle)
+            self.grupo = grupo
             if not limpia:
                 self.cola_activa = False
-            self._cola_indice = min(self._cola_indice, max(0, len(limpia) - 1))
+                self._cola_indice = 0
+            elif seguir and self.cola_activa:
+                lugares = [i for i, x in enumerate(limpia) if x["nombre"] == actual]
+                if lugares:
+                    self._cola_indice = min(lugares, key=lambda i: (abs(i - viejo), i))
+                else:
+                    # la siguiente es la que quedó en el lugar de la que se quitó
+                    self._cola_indice = (min(viejo, len(limpia)) - 1) % len(limpia)
+            else:
+                self._cola_indice = min(self._cola_indice, max(0, len(limpia) - 1))
 
     def reproducir_cola(self, desde: int = 0, quien: Optional[str] = None) -> None:
         if not self.cola:
@@ -1603,6 +1623,8 @@ class Reproductor:
                 "velocidad": self.velocidad, "fundido": self.fundido,
                 "cola": self.cola, "bucle": self.bucle, "cola_activa": self.cola_activa,
                 "cola_indice": self._cola_indice, "cola_restante": restante,
+                "grupos": self.grupos, "grupo": self.grupo,
+                "grupo_sonando": self.grupo if self.cola_activa and self.cola else None,
                 "propias": [{"nombre": e.nombre, "pasos": [
                     {"duracion": p["duracion"], "fundido": p["fundido"],
                      "colores": self.vista_previa(p["valores"]) if self.vista_previa else []}
