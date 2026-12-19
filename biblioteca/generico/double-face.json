@@ -71,7 +71,21 @@
           "n": 5,
           "atributo": "posicion.velocidad",
           "nombre": "Velocidad pan / tilt",
-          "nota": "0 = más rápido, 255 = más lento"
+          "nota": "0 = más rápido, 249 = más lento. De 250 para arriba la luz hace otras cosas (probado 19/12/2026).",
+          "rangos": [
+            {
+              "desde": 0,
+              "hasta": 249,
+              "nombre": "Velocidad pan / tilt (rápido → lento)",
+              "tipo": "velocidad"
+            },
+            {
+              "desde": 250,
+              "hasta": 255,
+              "nombre": "Otras funciones de la luz (no usar)",
+              "tipo": "otro"
+            }
+          ]
         },
         {
           "n": 6,

@@ -765,6 +765,11 @@ def escribir_equipo(universo: bytearray, equipo: dict, a: Aspecto, invertir_velo
             # con los cubos girando el motor va a fondo para seguir la vuelta
             rapidez = 1.0 if a.cubos in ("lento", "rapido") else a.velocidad_motor
             v = (1 - rapidez) * 255 if invertir_velocidad else rapidez * 255
+            # si el perfil marca el tramo de velocidad (p. ej. la Double-Face: de 250 para arriba
+            # el canal hace otras cosas), la escena se queda adentro de ese tramo
+            tramo = _rango(canal, "velocidad")
+            if tramo:
+                v = tramo["desde"] + (tramo["hasta"] - tramo["desde"]) * v / 255
         elif atr == "obturador":
             if celda.startswith("Tira"):
                 if a.tira == "fija":
