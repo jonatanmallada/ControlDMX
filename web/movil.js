@@ -53,6 +53,8 @@ function recibir(m) {
     if (m.escenas) est.escenas = m.escenas;
     pintarTodo();
   } else if (m.tipo === "escenas" || (m.tipo === "salida" && m.escenas)) {
+    // el refresco periódico no repite la lista de escenas (no cambia): se conserva
+    if (!m.escenas.lista && est.escenas) { m.escenas.lista = est.escenas.lista; m.escenas.catalogo = est.escenas.catalogo; }
     est.escenas = m.escenas;
     pintarEscenas();
   } else if (m.tipo === "ejecutores") {

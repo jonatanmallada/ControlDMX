@@ -23,7 +23,7 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-from .escenas import ENERGIAS, Aspecto, EscenaPropia, _en_rango, _rango, escribir_equipo
+from .escenas import COLORES, ENERGIAS, Aspecto, EscenaPropia, _en_rango, _rango, escribir_equipo
 from .escucha import Escucha
 from .luz import dmx_para_hz, hz_de_intensidad
 from .protocolo import CANALES
@@ -45,6 +45,19 @@ GENEROS = {
 NOMBRE_GENERO = {"": "Sin género", "cumbia": "Cumbia", "cuarteto": "Cuarteto", "reggaeton": "Reggaetón",
                  "electronica": "Electrónica", "rock": "Rock", "pop": "Pop", "lento": "Lento"}
 PUNTAJE_ENERGIA = {"Tranqui": 0.2, "Rápida": 0.5, "Bailable": 0.85}
+# Estilos de escena que van mejor con cada género (2026-12-19, 200 escenas): con un género
+# elegido y sin estilo fijo, «Al ritmo» prefiere estas (si hay al menos tres en la energía)
+ESTILOS_GENERO = {
+    "cumbia": ("Cumbia", "Cachengue", "Fiesta", "Movida", "Carnaval"),
+    "cuarteto": ("Cuarteto", "Cumbia", "Fiesta", "Pulso", "Movida"),
+    "reggaeton": ("Reggaetón", "Cachengue", "Fiesta", "Color + flash", "Pulso"),
+    "electronica": ("Electrónica", "Láser", "Color + flash", "Pulso", "Ola de color"),
+    "rock": ("Rock", "Pulso", "Color + flash", "Movida"),
+    "pop": ("Pop", "Fiesta", "Movida", "Ola de color", "XV", "Casamiento"),
+    "lento": ("Romántica", "Balada", "Para cantar", "Ambiente", "Casamiento"),
+}
+# Estilos que sólo elige si se los pide (apagan casi todo)
+SOLO_SI_SE_PIDE = ("Sólo láser",)
 
 AUDIO_VIGENTE = 3.0          # s: si no llega energía en este tiempo, no hay micrófono
 LATIGAZO = 0.4               # s que dura el latigazo
@@ -85,6 +98,8 @@ class AlRitmo:
         self.reposo_segundos = 10.0
         self.latigazos = True
         self.sensibilidad = 0.5
+        self.estilo = ""                   # "" = cualquiera; si no, sólo escenas de ese estilo
+        self.color = ""                    # "" = cualquiera; si no, escenas con ese color
         # estado
         self.escucha = Escucha(self.sensibilidad)
         self._ultimo_mensaje = None
@@ -109,6 +124,12 @@ class AlRitmo:
                 self.fuente = datos["fuente"]
             if "genero" in datos and datos["genero"] in GENEROS:
                 self.genero = datos["genero"]
+            if "estilo" in datos:
+                estilos = {e.estilo for e in self.r.escenas.values()}
+                if datos["estilo"] in estilos or datos["estilo"] == "":
+                    self.estilo = datos["estilo"]
+            if "color" in datos and (datos["color"] in COLORES or datos["color"] == ""):
+                self.color = datos["color"]
             if "reposo" in datos:
                 self.reposo = bool(datos["reposo"])
             if "reposo_segundos" in datos:
@@ -130,6 +151,7 @@ class AlRitmo:
 
     def a_dict(self) -> dict:
         return {"activo": self.activo, "golpes": self.golpes, "fuente": self.fuente, "genero": self.genero,
+                "estilo": self.estilo, "color": self.color,
                 "reposo": self.reposo, "reposo_segundos": self.reposo_segundos, "latigazos": self.latigazos,
                 "sensibilidad": self.sensibilidad}
 
@@ -248,7 +270,26 @@ class AlRitmo:
             if nombres:
                 return nombres, None
         energia = self.clase_energia(ahora)
-        return [e.nombre for e in self.r.escenas.values() if e.energia == energia], energia
+        escenas = list(self.r.escenas.values())
+
+        def filtro(e) -> bool:
+            if self.estilo:
+                if e.estilo != self.estilo:
+                    return False
+            elif e.estilo in SOLO_SI_SE_PIDE:
+                return False
+            return not self.color or self.color == e.color or self.color in getattr(e, "colores_tag", ())
+
+        # estilo y color elegidos mandan: primero en la energía de la música, si no hay, en cualquiera
+        elegidas = [e for e in escenas if filtro(e) and e.energia == energia] or \
+            ([e for e in escenas if filtro(e)] if (self.estilo or self.color) else [])
+        if not elegidas:
+            elegidas = [e for e in escenas if e.energia == energia and e.estilo not in SOLO_SI_SE_PIDE]
+        if not self.estilo and self.genero in ESTILOS_GENERO:
+            preferidas = [e for e in elegidas if e.estilo in ESTILOS_GENERO[self.genero]]
+            if len(preferidas) >= 3:
+                elegidas = preferidas
+        return [e.nombre for e in elegidas], energia
 
     def elegir(self, ahora=None) -> str:
         candidatas, energia = self._candidatas(ahora)

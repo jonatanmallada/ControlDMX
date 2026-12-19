@@ -110,6 +110,28 @@ class PruebasAlRitmo(unittest.TestCase):
         self.assertEqual(energias, {"Bailable"})
         self.assertTrue(all(a != b for a, b in zip(nombres, nombres[1:])), "nunca la misma dos veces seguidas")
 
+    def test_filtra_por_estilo_y_color(self):
+        # 200 escenas (2026-12-19): estilo y color elegidos mandan; si no hay en la energía de
+        # la música, se buscan en cualquiera
+        reloj, r, ritmo = self.armar(golpes=8, fuente="Bailable")
+        ritmo.configurar(estilo="Color + flash", color="rojo")
+        for _ in range(6):
+            nombre = ritmo.elegir()
+            self.assertEqual(r.escenas[nombre].estilo, "Color + flash")
+            self.assertIn("rojo", r.escenas[nombre].colores_tag)
+        ritmo.configurar(estilo="Para cantar", color="")
+        self.assertEqual(r.escenas[ritmo.elegir()].estilo, "Para cantar", "aunque sean tranquilas")
+        self.assertEqual(ritmo.a_dict()["estilo"], "Para cantar")
+        ritmo.configurar(estilo="no existe")
+        self.assertEqual(ritmo.estilo, "Para cantar", "estilo desconocido: no cambia")
+
+    def test_genero_prefiere_sus_estilos_y_no_elige_solo_laser(self):
+        reloj, r, ritmo = self.armar(golpes=8, fuente="Bailable", genero="cumbia")
+        estilos = {r.escenas[ritmo.elegir()].estilo for _ in range(40)}
+        self.assertTrue(estilos <= {"Cumbia", "Cachengue", "Fiesta", "Movida", "Carnaval"}, estilos)
+        ritmo.configurar(genero="")
+        self.assertNotIn("Sólo láser", {r.escenas[ritmo.elegir()].estilo for _ in range(200)})
+
     def test_elige_de_la_cola(self):
         reloj, r, ritmo = self.armar(golpes=8, fuente="cola")
         r.poner_cola([{"nombre": "Marea", "duracion": 60}, {"nombre": "Rave", "duracion": 60}], True)

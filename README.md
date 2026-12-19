@@ -4,7 +4,8 @@ Consola de iluminación DMX para la PC, con **escenario 3D en vivo**. Hecha para
 eventos (PAR LED, cabezas móviles, láseres) desde una notebook, con el aspecto y las funciones de
 una consola profesional.
 
-- **Escenas** automáticas (30, de tranquilas a bailables) en cola y en bucle, atadas al **BPM**
+- **Escenas** automáticas (200, de tranquilas a bailables, filtrables por energía, velocidad,
+  estilo / ocasión y color) en cola y en bucle, atadas al **BPM**
   (TAP o automático por micrófono), y **escenas propias** grabadas paso a paso.
 - **Programador** por luz: color, intensidad, posición (con espejo), grupos y paletas.
 - **Ejecutores**: 8 faders con flash, acciones de show, looks y **efectos** (ondas, círculos,
@@ -53,9 +54,75 @@ una consola profesional.
   la barra espaciadora.
 - **Controlador MIDI** (APC mini, nanoKONTROL2 o «aprender»), **Monitor** DMX, **deshacer**.
 
+## Las 200 escenas automáticas (2026-12-19)
+
+Las 30 de siempre (mismo nombre y orden; los nombres viejos y las colas guardadas siguen
+andando) se rehicieron con más momentos y efectos, y se sumaron 170 (`controldmx/escenas_catalogo.py`):
+
+- **58 pensadas una por una**: ocasiones (bienvenida, cena, casamiento: entrada de los novios,
+  vals, primer baile, torta, brindis; XV: entrada, vals, cambio de vestido, fiesta), estilos
+  (cumbia, cuarteto, reggaetón, cachengue, electrónica: house, techno, trance, drop; rock, pop,
+  carnaval: murga, batucada, comparsa; cierre de fiesta) y **Sólo láser** (5): los láseres
+  de las puntas de la doble cabeza (rojo y verde, giran con los cubos) y el K800, con los
+  PAR, la Double-Face y los LED de la doble cabeza en 0 (la intensidad general de la doble
+  cabeza queda arriba, sin ella sus láseres no prenden).
+- **112 en familias por color**: 8 ideas × 14 colores (rojo, ámbar, amarillo, verde, cian,
+  azul, violeta, rosa, blanco y rojo y azul, azul y blanco, verde y violeta, ámbar y celeste,
+  rosa y cian), con la coreografía corrida según el color para que no sean copias:
+  **Para cantar** (Tranqui: color fuerte y sólido en los PAR y el mismo en las dos caras y en
+  los dos cubos, cabezas despacio para muchos lados, sin flash; láser apagado o respirando),
+  **Balada**, **Ola**, **Movida**, **Pulso**, **Fiesta**, **Color y flash** (color definido y
+  sólido → flash marcado → color → flash en blanco, por frases de 8 tiempos, con mucho
+  movimiento para todos lados) y **Láser**.
+
+Cada escena trae como datos su **estilo**, su **color principal** (y los colores que tiene) y
+su **velocidad** (Tranqui · Media · Rápida · A fondo). En la pestaña **Escenas**: búsqueda
+por nombre (sin importar tildes), filtros por energía, velocidad, estilo y color, **favoritas**
+(☆ en cada tarjeta, quedan en el navegador), agrupar por energía / estilo / color /
+velocidad y «+ Estas a la cola» (agrega todas las que se ven). **Al ritmo** suma los filtros
+**Estilo** y **Color**; con un **Género de la noche** prefiere los estilos que le van (cumbia →
+Cumbia, Cachengue, Fiesta…) y nunca elige «Sólo láser» si no se lo piden.
+
+### Lo que puede hacer cada momento
+
+- **Color**: suave · dúo · ola · golpe · alternado · espejo · acento · unísono · arcoíris ·
+  fuego · blanco · **sólido** (un color en todas) · **sólido de dos** (dos que contrastan,
+  pares e impares) · **tono** (el color y su vecino) · **cadena** (los colores corren de luz
+  en luz) · **destello** (blanco en cada tiempo) · negro (sólo láser).
+- **Luz**: fija · respira · velas · ola · persecución · ping-pong · golpe · contratiempo ·
+  latido · dembow · subida · relámpago · apagón · alterna · **apagón al 1** (medio tiempo
+  negro antes de cada frase) · **corcheas** · **cascada** · **clave** 3-2 · **cuarteto**
+  (tunga-tunga) · **batucada** · **redoble** que se acelera · **flash** (por intensidad,
+  también en luces sin estrobo).
+- **Movimiento**: ola · círculo · abanico · cruce · ballyhoo · tempo · techo-piso · **ocho** ·
+  **espejo** izquierda/derecha · **encuentro** (se juntan en un punto y se abren) ·
+  **barrido** sincronizado · **péndulo** · **rebote** · **saltos** · **subir** al techo antes
+  del drop · **abanico al golpe** · **amplio** (en cada compás cada cabeza hace otro dibujo:
+  horizontal, vertical, diagonal o curva, cada una para su lado).
+- **Estrobo**: además de los de antes, **en el 1**, **en el contratiempo**, **redoble** en el
+  último compás y **flash** todo el momento.
+- **Láser (K800)**: además de los de antes, **figura en cada golpe**, **onda** (va y viene a
+  tempo), **respira**, **redoble** de estrobo y **cruce** de punta a punta; siempre en manual
+  (nunca sus programas), sin subir ni bajar.
+- **Cubos de la doble cabeza**: seguir · giro lento / rápido · **se abren en V** · **se
+  cruzan** · **cambian de lado en cada golpe**.
+- **Dos caras / dos cubos por separado** (Double-Face cara 1 beam y cara 2 wash; cubos de la
+  doble cabeza): igual · contraste · vecino · blanco · **alterna** (una cara por tiempo) ·
+  apagada. Sirve para cualquier luz con dos partes de color que no sean píxeles.
+- **Remate** del momento: apagón en el último medio tiempo o golpe de blanco.
+- **Láseres de las puntas** (doble cabeza, probados 2026-12-19: canal 11 rojo, 18 verde;
+  0–9 apagado, 10–127 flash, 128–255 intensidad): automático según la energía (apagados en
+  las tranquilas, latido o rojo/verde alternando en las bailables, flash cuando la escena
+  tira estrobo) o fijo · alterna · golpe · estrobo · respira. En el 3D salen de la punta de
+  cada cubo, giran con él y tienen su color.
+
+Límites que respetan todas (las pruebas recorren las 200 con las luces reales): Double-Face
+canal 5 ≤ 249, 16 ≤ 7, 17 < 250 y tilt en posición (≤ 127); ningún programa interno ni macro
+en ninguna luz; K800 siempre en manual con tamaño manual y sin dibujo gradual.
+
 ## Paletas y transiciones de las escenas automáticas
 
-Cada una de las 30 escenas tiene su propia paleta (`PALETAS` en `controldmx/escenas.py`),
+Cada escena tiene su propia paleta (`PALETAS` en `controldmx/escenas.py`),
 pensada para su estilo: **tranquilas** con blancos cálidos en Kelvin, ámbar y pasteles
 (Atardecer dorado, Velas, Brasas, Glaciar); **románticas** en rojo, rosa y 1800–2200 K
 (Velas, Latido, Lounge neón); **bailables** saturadas en pares complementarios (Cumbia: ámbar
@@ -416,7 +483,9 @@ drops y subidas más chicos y oye como música niveles más bajos.
 
 **Género de la noche** (cumbia, cuarteto, reggaetón, electrónica, rock, pop, lento): lleva el
 BPM detectado a su rango (corrige el doble / la mitad: reggaetón 85–105, electrónica
-118–135…) y sugiere una energía. Los ajustes se guardan en el show; al abrir la consola
+118–135…), sugiere una energía y prefiere los estilos de escena que le van. **Estilo** y
+**Color** limitan las escenas que elige (si en la energía de la música no hay ninguna, las
+busca en cualquier energía). Los ajustes se guardan en el show; al abrir la consola
 arranca apagado. Tocar «Reproducir» en la cola o «Quitar escena» lo apaga.
 
 ## Humo

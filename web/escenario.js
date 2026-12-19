@@ -814,9 +814,11 @@ function armarDobleCabeza(g, e, m) {
       tira.position.set(0, -0.032, lado / 2 + 0.003); cara.add(tira);
       tiras.push(tira);
     }
-    // láser por la cara lateral (hacia afuera, a lo largo del eje de giro)
-    const lateral = new THREE.Group(); lateral.position.x = s * (lado / 2 + 0.002); lateral.rotation.y = s * Math.PI / 2; eje.add(lateral);
-    return { celda, incl, tiras, haces, laser: new Laser(lateral, 8) };
+    // láser en la punta del cubo (probado con la luz 19/12/2026): va montado en el cubo y gira
+    // con él (el tilt de cada cabeza), así los rayos barren al girar; cubo 1 rojo, cubo 2 verde
+    const punta = new THREE.Group(); punta.position.set(s * (lado / 2 - 0.012), lado / 2 - 0.012, lado / 2 + 0.003);
+    incl.add(punta);
+    return { celda, incl, tiras, haces, laser: new Laser(punta, 8) };
   });
   const motores = motor(e);
   return (t) => {
@@ -868,7 +870,9 @@ function armarDobleCabeza(g, e, m) {
       let nl = 0;
       if (las && las.tipo === "intensidad") nl = (las.v - 128) / 127;
       if (las && las.tipo === "estrobo") nl = parpadeo(t, hzEstrobo(las, 1 + (las.v - 10) / 10), 0.5) ? 1 : 0;
-      h.laser.poner({ ancho: 14, alto: 14, giro: t * 3 + k, colores: laserColores, nivel: nl });
+      if (dim && dim.n < 0.02) nl = 0;                 // sin la intensidad general el láser no prende
+      // cada punta tiene su color: cabeza 1 rojo, cabeza 2 verde (fisico.laser_colores en ese orden)
+      h.laser.poner({ ancho: 14, alto: 14, giro: k * 0.7, colores: [laserColores[k % laserColores.length]], nivel: nl });
 
       const oro = leer(e, "obturador", `Tira dorada ${k + 1}`) || leer(e, "obturador", "Tira dorada");
       let no = 0;

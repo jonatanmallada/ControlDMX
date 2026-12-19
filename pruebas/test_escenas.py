@@ -41,13 +41,15 @@ class Reloj:
 
 
 class PruebasEscenas(unittest.TestCase):
-    def test_hay_30_escenas_en_tres_energias(self):
+    def test_hay_200_escenas_en_tres_energias(self):
         lista = todas()
-        self.assertEqual(len(lista), 30)
+        # tercera tanda (2026-12-19): 200 escenas; las 30 primeras siguen con su nombre y su
+        # orden (colas guardadas, nombres viejos, MIDI)
+        self.assertEqual(len(lista), 200)
         self.assertEqual({e.energia for e in lista}, set(ENERGIAS))
         # rediseño de paletas (2026-12-18): cada escena tiene la suya (antes eran 10
         # compartidas por energía); se conservan los nombres y el orden de las 30
-        self.assertEqual([e.nombre for e in lista], NOMBRES)
+        self.assertEqual([e.nombre for e in lista[:30]], NOMBRES)
         for e in lista:
             self.assertIn(e.paleta, PALETAS, e.nombre)
             self.assertGreaterEqual(len(e.tonos), 4, e.nombre)

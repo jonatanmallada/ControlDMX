@@ -1434,7 +1434,8 @@ class Consola:
                 vueltas += 1
                 if vueltas % 10 == 0:
                     mensaje["interfaz"] = self.salida.estado()
-                    mensaje["escenas"] = self.reproductor.estado()     # cola: escena y tiempo restante
+                    # cola: escena y tiempo restante (sin la lista de escenas, que no cambia)
+                    mensaje["escenas"] = self.reproductor.estado(lista=False)
                     mensaje["prendido"] = self.que_esta_prendido()      # indicador de la barra
                 # con tope: una pantalla colgada nunca deja al resto sin salida en vivo
                 await asyncio.wait_for(self.difundir(mensaje), timeout=3)

@@ -3,7 +3,7 @@ Parte del servidor para «Al ritmo», el humo y Move in Black (mensajes de las p
 y el ciclo que los hace andar). Aparte de servidor.py para no mezclarlo con lo demás.
 
 Mensajes que atiende:
-    ritmo_config   {activo, golpes, fuente, genero, reposo, reposo_segundos, latigazos, sensibilidad}
+    ritmo_config   {activo, golpes, fuente, genero, estilo, color, reposo, reposo_segundos, latigazos, sensibilidad}
     ritmo_energia  {rms, nivel}                 (la pantalla con el BPM automático; rms sin recortar)
     humo_pulsar    {activo}                     (mientras se mantiene el botón)
     humo_config    {temporizador, segundos, minutos, nivel}
@@ -57,7 +57,7 @@ async def atender(consola, mensaje: dict, origen) -> None:
                                       if k in mensaje})
             guardar(consola)
         elif tipo == "ritmo_config":
-            datos = {k: mensaje[k] for k in ("activo", "golpes", "fuente", "genero", "reposo",
+            datos = {k: mensaje[k] for k in ("activo", "golpes", "fuente", "genero", "estilo", "color", "reposo",
                                              "reposo_segundos", "latigazos", "sensibilidad") if k in mensaje}
             if datos.get("activo"):
                 consola.reproductor.detener_cola()   # «Al ritmo» reemplaza a la cola en bucle

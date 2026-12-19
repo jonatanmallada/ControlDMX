@@ -113,6 +113,9 @@ function recibir(m) {
     if (m.interfaz) pintarInterfaz(m.interfaz);
     if (m.prendido) window.dispatchEvent(new CustomEvent("dmx-prendido", { detail: m.prendido }));
     if (m.escenas) {
+      // el refresco periódico no repite la lista de 200 escenas (no cambia): se conserva
+      const previo = window.ControlDMX.ultimoEstado && window.ControlDMX.ultimoEstado.escenas;
+      if (!m.escenas.lista && previo) { m.escenas.lista = previo.lista; m.escenas.catalogo = previo.catalogo; }
       if (window.ControlDMX.ultimoEstado) window.ControlDMX.ultimoEstado.escenas = m.escenas;
       window.dispatchEvent(new CustomEvent("dmx-escenas", { detail: m.escenas }));
     }

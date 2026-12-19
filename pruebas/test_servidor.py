@@ -48,7 +48,7 @@ class PruebasServidor(unittest.IsolatedAsyncioTestCase):
         ws = await self.cliente.ws_connect("/ws")
         estado = await self._esperar(ws, "estado")
         self.assertEqual(len(estado["patch"]), 5)
-        self.assertEqual(len(estado["escenas"]["lista"]), 30)
+        self.assertEqual(len(estado["escenas"]["lista"]), 200)
 
         await ws.send_str(json.dumps({"tipo": "escena_activar", "nombre": "Marea"}))
         m = await self._esperar(ws, "escenas")

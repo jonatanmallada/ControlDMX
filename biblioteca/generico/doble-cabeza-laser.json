@@ -8,7 +8,7 @@
     "forma": "doble_cabeza",
     "cabezas": 2,
     "caras_por_cabeza": 4,
-    "por_cabeza": "cubo que gira sobre su eje: 4 caras, cada una con lente LED RGBW y tira dorada de estrobo; láser por la cara lateral",
+    "por_cabeza": "cubo que gira sobre su eje: 4 caras, cada una con lente LED RGBW y tira dorada de estrobo; láser en la punta del cubo (gira con él)",
     "medidas_cm": { "alto": 26, "ancho": 16, "fondo": 15 },
     "peso_kg": 2.9,
     "pan_grados": 360,
@@ -25,7 +25,7 @@
     "Viene con control remoto; para la consola tiene que estar en modo DMX (menú del display).",
     "Cada cabezal tiene 4 caras a 90°: siempre hay un haz hacia arriba, otro abajo, adelante y atrás. Con inclinación base 45° los haces quedan en X (uno a la pista).",
     "En el modo de 15 canales las dos cabezas comparten color, láser y estrobo; sólo la inclinación es independiente. En 22 canales cada cabeza tiene lo suyo.",
-    "Canal de láser: el manual dice «0-9 Abrir». No está claro si con 0 el láser queda encendido o apagado: confirmarlo con la luz antes de usar el blackout como corte del láser.",
+    "Láser de las puntas (probado con la luz 19/12/2026): cada cubo tiene un láser en la punta que gira con el cubo; cabeza 1 rojo (canal 11), cabeza 2 verde (canal 18; en 15 canales los dos van por el 11). 0–9 apagado, 10–127 flash lento → rápido, 128–255 intensidad. Necesita la intensidad general (canal 5) arriba.",
     "Velocidad de movimiento (canal 4) va al revés de lo habitual: 0 = rápido, 255 = lento.",
     "«Chang Liang» (常亮) en el manual quiere decir «encendido fijo»."
   ],
@@ -52,10 +52,10 @@
         { "n": 9, "atributo": "color.azul", "nombre": "Azul" },
         { "n": 10, "atributo": "color.blanco", "nombre": "Blanco" },
         {
-          "n": 11, "atributo": "laser.modo", "nombre": "Láser",
+          "n": 11, "atributo": "laser.modo", "nombre": "Láser de las puntas (rojo y verde)",
           "rangos": [
-            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
-            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 0, "hasta": 9, "nombre": "Apagado", "tipo": "apagado" },
+            { "desde": 10, "hasta": 127, "nombre": "Flash del láser lento → rápido", "tipo": "estrobo" },
             { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
           ]
         },
@@ -115,10 +115,10 @@
         { "n": 9, "atributo": "color.azul", "nombre": "Azul cabeza 1", "celda": "Cabeza 1" },
         { "n": 10, "atributo": "color.blanco", "nombre": "Blanco cabeza 1", "celda": "Cabeza 1" },
         {
-          "n": 11, "atributo": "laser.modo", "nombre": "Láser cabeza 1", "celda": "Cabeza 1",
+          "n": 11, "atributo": "laser.modo", "nombre": "Láser cabeza 1 (rojo)", "celda": "Cabeza 1",
           "rangos": [
-            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
-            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 0, "hasta": 9, "nombre": "Apagado", "tipo": "apagado" },
+            { "desde": 10, "hasta": 127, "nombre": "Flash del láser lento → rápido", "tipo": "estrobo" },
             { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
           ]
         },
@@ -143,10 +143,10 @@
         { "n": 16, "atributo": "color.azul", "nombre": "Azul cabeza 2", "celda": "Cabeza 2" },
         { "n": 17, "atributo": "color.blanco", "nombre": "Blanco cabeza 2", "celda": "Cabeza 2" },
         {
-          "n": 18, "atributo": "laser.modo", "nombre": "Láser cabeza 2", "celda": "Cabeza 2",
+          "n": 18, "atributo": "laser.modo", "nombre": "Láser cabeza 2 (verde)", "celda": "Cabeza 2",
           "rangos": [
-            { "desde": 0, "hasta": 9, "nombre": "«Abrir» (sin confirmar si es encendido o apagado)", "tipo": "abierto" },
-            { "desde": 10, "hasta": 127, "nombre": "Estrobo del láser lento → rápido", "tipo": "estrobo" },
+            { "desde": 0, "hasta": 9, "nombre": "Apagado", "tipo": "apagado" },
+            { "desde": 10, "hasta": 127, "nombre": "Flash del láser lento → rápido", "tipo": "estrobo" },
             { "desde": 128, "hasta": 255, "nombre": "Intensidad del láser, oscuro → brillante", "tipo": "intensidad" }
           ]
         },

@@ -38,6 +38,10 @@ $("al-ritmo").innerHTML = `
       </select></label>
     <label class="campo">Género de la noche<select id="rt-genero"></select></label>
   </div>
+  <div class="rt-dos">
+    <label class="campo" title="Sólo escenas de este estilo (si no, según el género)">Estilo<select id="rt-estilo"></select></label>
+    <label class="campo" title="Sólo escenas con este color">Color<select id="rt-color"></select></label>
+  </div>
   <label class="rt-check"><input type="checkbox" id="rt-reposo"> Reposo tras
     <input type="number" id="rt-reposo-s" min="3" max="120" step="1"> s de silencio</label>
   <label class="rt-check"><input type="checkbox" id="rt-latigazos"> Latigazo de estrobo en los drops</label>
@@ -47,6 +51,25 @@ $("rt-activo").onclick = () => enviar({ tipo: "ritmo_config", activo: !(ritmo &&
 $("rt-golpes").querySelectorAll("button").forEach((b) => b.onclick = () => enviar({ tipo: "ritmo_config", golpes: Number(b.dataset.g) }));
 $("rt-fuente").onchange = () => enviar({ tipo: "ritmo_config", fuente: $("rt-fuente").value });
 $("rt-genero").onchange = () => enviar({ tipo: "ritmo_config", genero: $("rt-genero").value });
+$("rt-estilo").onchange = () => enviar({ tipo: "ritmo_config", estilo: $("rt-estilo").value });
+$("rt-color").onchange = () => enviar({ tipo: "ritmo_config", color: $("rt-color").value });
+
+// estilos y colores del catálogo de escenas (200 escenas, 2026-12-19)
+function pintarFiltrosRitmo(r) {
+  const cat = C.ultimoEstado && C.ultimoEstado.escenas && C.ultimoEstado.escenas.catalogo;
+  if (!cat) return;
+  const est = $("rt-estilo"), col = $("rt-color");
+  const firma = JSON.stringify([cat.estilos, cat.colores]);
+  if (est.dataset.firma !== firma) {
+    est.dataset.firma = firma;
+    est.innerHTML = `<option value="">Cualquiera (según el género)</option>`
+      + cat.estilos.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    col.innerHTML = `<option value="">Cualquiera</option>`
+      + cat.colores.map((c) => `<option value="${esc(c.clave)}">${esc(c.nombre)}</option>`).join("");
+  }
+  if (!enfocado(est)) est.value = r.estilo || "";
+  if (!enfocado(col)) col.value = r.color || "";
+}
 $("rt-reposo").onchange = () => enviar({ tipo: "ritmo_config", reposo: $("rt-reposo").checked });
 $("rt-reposo-s").onchange = () => enviar({ tipo: "ritmo_config", reposo_segundos: Number($("rt-reposo-s").value) || 10 });
 $("rt-latigazos").onchange = () => enviar({ tipo: "ritmo_config", latigazos: $("rt-latigazos").checked });
@@ -69,6 +92,7 @@ function pintarRitmo() {
     sel.innerHTML = r.generos.map((g) => `<option value="${esc(g.clave)}">${esc(g.nombre)}${g.bpm ? ` (${esc(g.bpm)} BPM)` : ""}</option>`).join("");
   }
   if (!enfocado(sel)) sel.value = r.genero;
+  pintarFiltrosRitmo(r);
   $("rt-reposo").checked = r.reposo;
   if (!enfocado($("rt-reposo-s"))) $("rt-reposo-s").value = Math.round(r.reposo_segundos);
   $("rt-latigazos").checked = r.latigazos;
@@ -93,7 +117,8 @@ function pintarRitmo() {
     if (r.en_reposo) texto = "En reposo: no hay música (vuelve sola)";
     else {
       const n = Math.max(1, Math.ceil(r.faltan_golpes));
-      texto = `${r.fuente === "cola" ? "De la cola" : r.clase} · cambia en ${n} ${n === 1 ? "golpe" : "golpes"}`;
+      const filtro = [r.estilo, r.color].filter(Boolean).join(" · ");
+      texto = `${r.fuente === "cola" ? "De la cola" : r.clase}${filtro && r.fuente !== "cola" ? ` (${filtro})` : ""} · cambia en ${n} ${n === 1 ? "golpe" : "golpes"}`;
     }
     if (r.latigazo) texto += " · ¡latigazo!";
   }

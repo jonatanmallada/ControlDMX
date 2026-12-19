@@ -1,20 +1,38 @@
 "use strict";
-// Pestaña Escenas: 30 escenas automáticas (10 paletas × Tranqui / Rápida / Bailable),
-// tempo con TAP, velocidad, fundido y una cola que se pasa sola, en bucle.
+// Pestaña Escenas: 200 escenas automáticas (2026-12-19) con filtros por energía, velocidad,
+// estilo / ocasión y color, búsqueda por nombre y favoritas; tempo con TAP, velocidad,
+// fundido y una cola que se pasa sola, en bucle.
 {
 const C = window.ControlDMX;
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DESCRIPCION = {
-  "Tranqui": "Colores iguales que cambian despacio, movimientos lentos",
-  "Rápida": "Mismos colores, cambios y movimientos más rápidos",
-  "Bailable": "Color al compás, golpes al tempo, barridos, tiras y láser",
+  "Tranqui": "Fundidos largos y movimientos lentos",
+  "Rápida": "Cambios en el golpe con fundido corto, más movimiento",
+  "Bailable": "Al compás: golpes, subidas, estrobo, láser y cabezas para todos lados",
 };
+// cómo se pinta cada color de los filtros
+const MUESTRA = {
+  rojo: "#ff2a2a", naranja: "#ff8c1a", amarillo: "#ffd400", verde: "#2bd94a", cian: "#1ad8e8", azul: "#2a5bff",
+  violeta: "#8a3cff", rosa: "#ff3ca8", blanco: "#f4f1ea",
+  dos: "linear-gradient(90deg, #ff2a2a 50%, #2a5bff 50%)",
+  multicolor: "conic-gradient(#ff2a2a, #ffd400, #2bd94a, #1ad8e8, #2a5bff, #ff3ca8, #ff2a2a)",
+};
+const VELOCIDAD_ICONO = { "Tranqui": "▁", "Media": "▃", "Rápida": "▅", "A fondo": "▇" };
 
 let e = null;              // último estado de escenas del servidor
 let firmaLista = "";
 let cola = [];             // copia local editable
 let bucle = true;
+
+// filtros (quedan guardados en este navegador)
+const GUARDADO = "escenas-filtros";
+const filtros = Object.assign({ energia: "", velocidad: "", estilo: "", color: "", buscar: "", favoritas: false, agrupar: "energia" },
+                              JSON.parse(localStorage.getItem(GUARDADO) || "{}"));
+const guardarFiltros = () => localStorage.setItem(GUARDADO, JSON.stringify({ ...filtros, buscar: "" }));
+filtros.buscar = "";
+let favoritas = new Set(JSON.parse(localStorage.getItem("escenas-favoritas") || "[]"));
+const guardarFavoritas = () => localStorage.setItem("escenas-favoritas", JSON.stringify([...favoritas]));
 
 const enviar = (m) => C.enviar(m);
 const guardarCola = () => enviar({ tipo: "cola_guardar", cola, bucle });
@@ -23,26 +41,123 @@ function degradado(colores) {
   return `linear-gradient(135deg, ${colores.map((c, i) => `${c} ${Math.round(i / (colores.length - 1) * 100)}%`).join(", ")})`;
 }
 
+const sinTildes = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function pasaFiltros(x) {
+  if (filtros.favoritas && !favoritas.has(x.nombre)) return false;
+  if (filtros.energia && x.energia !== filtros.energia) return false;
+  if (filtros.velocidad && x.velocidad !== filtros.velocidad) return false;
+  if (filtros.estilo && x.estilo !== filtros.estilo) return false;
+  if (filtros.color && x.color !== filtros.color && !(x.tags || []).includes(filtros.color)) return false;
+  if (filtros.buscar) {
+    const texto = sinTildes(`${x.nombre} ${x.descripcion} ${x.estilo}`);
+    if (!sinTildes(filtros.buscar).split(/\s+/).every((p) => texto.includes(p))) return false;
+  }
+  return true;
+}
+
+function pintarFiltros() {
+  const cat = e.catalogo || { estilos: [], colores: [], velocidades: [], energias: [] };
+  const seg = (clave, valores, todas = "Todas") => `
+    <div class="segmentos chicos" data-f="${clave}">
+      <button data-v="" class="${filtros[clave] ? "" : "activo"}">${todas}</button>
+      ${valores.map((v) => `<button data-v="${esc(v)}" class="${filtros[clave] === v ? "activo" : ""}">${esc(v)}</button>`).join("")}
+    </div>`;
+  $("esc-filtros").innerHTML = `
+    <div class="esc-fila">
+      <input type="search" id="esc-buscar" placeholder="Buscar escena (nombre, estilo, ocasión…)" value="${esc(filtros.buscar)}" aria-label="Buscar escena">
+      <button class="tecla chica fav-filtro ${filtros.favoritas ? "activo" : ""}" id="esc-fav" title="Sólo las favoritas">★ Favoritas</button>
+      <label class="campo-inline">Estilo
+        <select id="esc-estilo"><option value="">Todos</option>${cat.estilos.map((s) => `<option ${s === filtros.estilo ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+      <label class="campo-inline">Agrupar
+        <select id="esc-agrupar">${[["energia", "por energía"], ["estilo", "por estilo"], ["color", "por color"], ["velocidad", "por velocidad"], ["", "sin agrupar"]]
+          .map(([v, t]) => `<option value="${v}" ${filtros.agrupar === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <span class="esc-cuenta" id="esc-cuenta"></span>
+      <button class="tecla chica" id="esc-a-cola" title="Agrega a la cola todas las escenas que se ven con estos filtros">+ Estas a la cola</button>
+      <button class="tecla chica" id="esc-limpiar" title="Quita todos los filtros">Ver todas</button>
+    </div>
+    <div class="esc-fila">
+      <span class="rotulo">Energía</span>${seg("energia", cat.energias)}
+      <span class="rotulo">Velocidad</span>${seg("velocidad", cat.velocidades)}
+    </div>
+    <div class="esc-fila esc-colores" data-f="color">
+      <span class="rotulo">Color</span>
+      <button data-v="" class="color-chip ${filtros.color ? "" : "activo"}"><i style="background:linear-gradient(135deg,#555,#999)"></i>Todos</button>
+      ${cat.colores.map((c) => `<button data-v="${c.clave}" class="color-chip ${filtros.color === c.clave ? "activo" : ""}" title="${esc(c.nombre)}"><i style="background:${MUESTRA[c.clave] || "#777"}"></i>${esc(c.nombre)}</button>`).join("")}
+    </div>`;
+  const f = $("esc-filtros");
+  f.querySelectorAll("[data-f]").forEach((grupo) => grupo.querySelectorAll("button[data-v]").forEach((b) => b.onclick = () => {
+    filtros[grupo.dataset.f] = b.dataset.v;
+    guardarFiltros(); pintarFiltros(); pintarLista();
+  }));
+  $("esc-buscar").oninput = () => { filtros.buscar = $("esc-buscar").value; pintarLista(); };
+  $("esc-fav").onclick = () => { filtros.favoritas = !filtros.favoritas; guardarFiltros(); pintarFiltros(); pintarLista(); };
+  $("esc-estilo").onchange = () => { filtros.estilo = $("esc-estilo").value; guardarFiltros(); pintarLista(); };
+  $("esc-agrupar").onchange = () => { filtros.agrupar = $("esc-agrupar").value; guardarFiltros(); pintarLista(); };
+  $("esc-limpiar").onclick = () => {
+    Object.assign(filtros, { energia: "", velocidad: "", estilo: "", color: "", buscar: "", favoritas: false });
+    guardarFiltros(); pintarFiltros(); pintarLista();
+  };
+  $("esc-a-cola").onclick = () => {
+    const visibles = e.lista.filter(pasaFiltros);
+    if (!visibles.length) return;
+    const duracion = Number($("cola-duracion").value) || 60;
+    visibles.forEach((x) => cola.push({ nombre: x.nombre, duracion }));
+    guardarCola();
+    C.avisar && C.avisar(`${visibles.length} ${visibles.length === 1 ? "escena agregada" : "escenas agregadas"} a la cola`);
+  };
+}
+
+function tarjeta(x) {
+  const fav = favoritas.has(x.nombre);
+  return `
+    <div class="tarjeta ${x.nombre === e.activa ? "activa" : ""}" data-nombre="${esc(x.nombre)}" title="${esc(x.descripcion || "")}">
+      <button class="tarjeta-activar" style="--fondo:${degradado(x.colores)}" aria-label="Poner ${esc(x.nombre)} ahora">
+        <span class="tarjeta-nombre">${esc(x.nombre)}<small>${esc(x.descripcion || "")}</small></span>
+        <span class="tarjeta-datos"><b>${esc(x.estilo || x.energia)}</b><em title="Velocidad: ${esc(x.velocidad)}">${VELOCIDAD_ICONO[x.velocidad] || ""} ${esc(x.velocidad || "")}</em></span>
+      </button>
+      <button class="tarjeta-fav ${fav ? "activo" : ""}" title="${fav ? "Quitar de favoritas" : "Marcar como favorita"}" aria-label="Favorita">${fav ? "★" : "☆"}</button>
+      <button class="tarjeta-cola" title="Agregar a la cola" aria-label="Agregar ${esc(x.nombre)} a la cola">+</button>
+    </div>`;
+}
+
+function grupos(lista) {
+  const cat = e.catalogo || {};
+  const por = filtros.agrupar;
+  if (!por) return [{ titulo: "", texto: "", items: lista }];
+  let claves, titulo, texto = () => "";
+  if (por === "energia") { claves = ["Tranqui", "Rápida", "Bailable"]; titulo = (k) => k; texto = (k) => DESCRIPCION[k]; }
+  else if (por === "velocidad") { claves = cat.velocidades || []; titulo = (k) => `${VELOCIDAD_ICONO[k] || ""} ${k}`; }
+  else if (por === "estilo") { claves = cat.estilos || []; titulo = (k) => k; }
+  else { claves = (cat.colores || []).map((c) => c.clave); titulo = (k) => (cat.colores.find((c) => c.clave === k) || {}).nombre || k; }
+  const de = (x) => (por === "color" ? x.color : x[por]);
+  return claves.map((k) => ({ titulo: titulo(k), clave: k, texto: texto(k), items: lista.filter((x) => de(x) === k) }))
+    .filter((g) => g.items.length);
+}
+
 function pintarLista() {
-  const grupos = ["Tranqui", "Rápida", "Bailable"];
-  $("energias").innerHTML = grupos.map((g) => `
+  const visibles = e.lista.filter(pasaFiltros);
+  $("esc-cuenta").textContent = `${visibles.length} de ${e.lista.length} escenas`;
+  if (!visibles.length) {
+    $("energias").innerHTML = `<div class="cola-vacia">Ninguna escena con estos filtros. ${filtros.favoritas && !favoritas.size ? "Marcá favoritas con ☆ en cada escena." : "Tocá «Ver todas»."}</div>`;
+    return;
+  }
+  $("energias").innerHTML = grupos(visibles).map((g) => `
     <section class="energia">
-      <header><h3>${g}</h3><span>${DESCRIPCION[g]}</span></header>
-      <div class="tarjetas">
-        ${e.lista.filter((x) => x.energia === g).map((x) => `
-          <div class="tarjeta" data-nombre="${esc(x.nombre)}" title="${esc(x.descripcion || "")}">
-            <button class="tarjeta-activar" style="--fondo:${degradado(x.colores)}" aria-label="Poner ${esc(x.nombre)} ahora">
-              <span class="tarjeta-nombre">${esc(x.nombre)}<small>${esc(x.descripcion || "")}</small></span>
-            </button>
-            <button class="tarjeta-cola" title="Agregar a la cola" aria-label="Agregar ${esc(x.nombre)} a la cola">+</button>
-          </div>`).join("")}
-      </div>
+      ${g.titulo ? `<header>${filtros.agrupar === "color" ? `<i class="punto-color" style="background:${MUESTRA[g.clave]}"></i>` : ""}<h3>${esc(g.titulo)}</h3><span>${esc(g.texto)}</span><span class="cuenta">${g.items.length}</span></header>` : ""}
+      <div class="tarjetas">${g.items.map(tarjeta).join("")}</div>
     </section>`).join("");
   $("energias").querySelectorAll(".tarjeta").forEach((t) => {
     t.querySelector(".tarjeta-activar").onclick = () => enviar({ tipo: "escena_activar", nombre: t.dataset.nombre });
     t.querySelector(".tarjeta-cola").onclick = () => {
       cola.push({ nombre: t.dataset.nombre, duracion: Number($("cola-duracion").value) || 60 });
       guardarCola();
+    };
+    t.querySelector(".tarjeta-fav").onclick = () => {
+      const n = t.dataset.nombre;
+      if (favoritas.has(n)) favoritas.delete(n); else favoritas.add(n);
+      guardarFavoritas();
+      pintarLista();
     };
   });
 }
@@ -184,7 +299,7 @@ window.addEventListener("dmx-escenas", (ev) => {
   const fp = JSON.stringify([e.propias, e.activa]);
   if (fp !== firmaPropias && !$("propias").contains(document.activeElement)) { firmaPropias = fp; pintarPropias(); }
   const firma = JSON.stringify(e.lista.map((x) => x.nombre));
-  if (firma !== firmaLista) { firmaLista = firma; pintarLista(); }
+  if (firma !== firmaLista) { firmaLista = firma; pintarFiltros(); pintarLista(); }
   cola = e.cola.map((x) => ({ ...x }));
   bucle = e.bucle;
   pintarEstado();
