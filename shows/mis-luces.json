@@ -101,10 +101,10 @@
         "altura": 2.0,
         "desplazamiento_z": 0.0,
         "giro_posicion": 0.0,
-        "giro": 0.0,
+        "giro": -90.0,
         "inclinacion": 0.0,
         "tilt_base": 100.0,
-        "invertir_pan": false,
+        "invertir_pan": true,
         "invertir_tilt": false
       }
     }

@@ -151,7 +151,7 @@ def _validar_fisico(fisico: dict, donde: str) -> None:
 def leer_perfil(ruta: Path, clave: str = "") -> Perfil:
     donde = ruta.name
     try:
-        dato = json.loads(ruta.read_text(encoding="utf-8"))
+        dato = json.loads(ruta.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise PerfilInvalido(f"{donde}: JSON mal formado ({exc})") from exc
     for campo in ("fabricante", "modelo", "tipo", "modos"):

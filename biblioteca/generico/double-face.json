@@ -7,7 +7,7 @@
   "fisico": {
     "forma": "doble_cara",
     "pan_grados": 540,
-    "tilt_grados": 190,
+    "tilt_grados": 170,
     "apertura_grados": 6,
     "apertura_wash_grados": 25,
     "estimado": [
